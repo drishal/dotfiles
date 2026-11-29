@@ -15,6 +15,8 @@
 
   programs.nushell = {
     enable = true;
+    # stateVersion 26.05 keeps the legacy false default; opt into HM session vars.
+    loadSessionVariables = true;
   };
 
   # Kept zsh-only for now while bringing zsh completions on par with fish.
