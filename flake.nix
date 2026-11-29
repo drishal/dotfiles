@@ -167,9 +167,9 @@
     };
     # Rex Linux (shuv1337/rex-rune): unofficial native GUI client, attachment-only.
     # Keeps its own nixpkgs pin — build needs Rust 1.96 + Zig 0.17.
+    # v0.14.0: custom chrome themes from `<config>/themes/`, Ghostty derivation.
     rex-rune = {
-      # #148 introduced code that Clippy 1.99 rejects; unpin after its fix.
-      url = "github:shuv1337/rex-rune/36dd5faff9e2fe666e7bf8d1f9b80e6419c74ac7";
+      url = "github:shuv1337/rex-rune/07f0ccec5292ebd042e526c65f615685a4c2f40f";
     };
   };
 
