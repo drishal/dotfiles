@@ -32,12 +32,12 @@ reference (and the occasional non-Nix machine).
   (=flake.nix= and everything under =NixOS/=).
 - *Window managers* — Hyprland, Sway, river, qtile, awesome, xmonad, leftwm, and
   the suckless stack (dwm, dwl, dmenu, st, dwmblocks) under =config/suckless/=.
-- *Terminals* — Alacritty, Kitty, Ghostty, foot, st.
+- *Terminals* — Alacritty, Kitty, Ghostty, foot, rio, st.
 - *Editors* — Emacs (literate, see =emacs/=), Neovim (via nixvim + a standalone
   =config/nvim=), Doom Emacs (=config/doom.d=), Helix.
 - *Shells* — zsh, fish, starship, tmux — several written as literate org files.
-- *Bars / launchers / notifs* — waybar, polybar, xmobar, rofi, dunst, conky,
-  DankMaterialShell (dms), ags, deadd.
+- *Bars / launchers / notifs* — quickshell (the active stack), ags, DankMaterialShell
+  (=dms=), eww, waybar, polybar, xmobar, rofi, dunst, conky, deadd.
 - *Theming* — system-wide via [[https://github.com/nix-community/stylix][Stylix]] (base16), plus a folder of wallpapers.
 - *Scripts* — assorted helpers under =scripts/= (Nix updates, dotfile sync, GPU
   watch, power monitoring, etc.).
@@ -47,13 +47,15 @@ reference (and the occasional non-Nix machine).
 dotfiles/
 ├── flake.nix                # entry point: inputs + nixos/home configurations
 ├── flake.lock
+├── home.nix                 # unused stub; the flake defines the HM outputs
+├── docs/                  # notes (=zen.org=)
 ├── NixOS/                   # all Nix code
 │   ├── hosts/              # NixOS system configs (per-machine)
 │   │   ├── common/        # shared system modules (base, nix, users, gui, ...)
 │   │   │   ├── cpu/       # amd-pstate / intel-pstate
 │   │   │   ├── graphics/  # amd / nvidia
 │   │   │   └── scheduler/ # sched-ext: lavd / bpfland
-│   │   ├── nixos/         # AMD laptop
+│   │   ├── nixos/         # template baseline for new hosts
 │   │   ├── nixos-desktop/ # AMD desktop
 │   │   └── nixos-work/    # Intel + Nvidia work machine
 │   ├── home/               # Home Manager configs (per-machine)
@@ -61,7 +63,7 @@ dotfiles/
 │   │   ├── nixos-desktop/
 │   │   └── nixos-work/
 │   ├── shared/             # modules shared by both system + home (stylix)
-│   └── pkgs/               # custom/overridden packages (thorium, galaxy-buds)
+│   └── pkgs/               # custom/overridden packages (thorium, galaxy-buds, commit-mono-fixed, remmina, leaf)
 ├── emacs/                   # literate Emacs config + themes
 ├── config/                  # standalone (non-Nix) app configs
 │   └── suckless/            # dwm / dwl / st / dmenu sources + patches
@@ -78,13 +80,13 @@ Everything is driven from =flake.nix=, which exposes two sets of outputs:
 
 Notable inputs: =nixpkgs= (unstable) + =nixpkgs-master=, =home-manager=,
 =nixvim=, =stylix=, =chaotic= (nyx), =hyprland=, =emacs-overlay=, =nix-gaming=,
-=ghostty=, =zen-browser=, =betterfox=, =dms=, and a private flake at
-=~/.private-stuff= for secrets/email.
+=ghostty=, =zen-browser=, =betterfox=, =dms=, =ags=, =herdr= + =sheprd=, =rex=,
+=deepseek-harness= (dsh), and a private flake at =~/.private-stuff= for secrets/email.
 
 ** Hosts
 | Host          | Role         | CPU          | GPU    | Notable extras                    |
 |---------------+--------------+--------------+--------+-----------------------------------|
-| =nixos=         | AMD laptop   | (default)    | AMD    | memory + storage tuning           |
+| =nixos=         | Template     | (default)    | AMD    | memory + storage + network tuning  |
 | =nixos-desktop= | AMD desktop  | amd-pstate   | AMD    | lavd scheduler, Jellyfin          |
 | =nixos-work=    | Work machine | intel-pstate | Nvidia | bpfland scheduler, virtualisation |
 

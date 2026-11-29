@@ -20,11 +20,10 @@ in
 {
   # Common default: xanmod. Hosts that want something else override it (nixos-desktop runs
   # linuxPackages_cachyos-lto-znver4); mkDefault keeps that override free of mkForce.
-  # Back to linuxPackages_cachyos-gcc once chaotic's nixpkgs includes NixOS/nixpkgs#571181 (modules.cer).
-  # The two module overrides adapt to that PR; drop each once nixpkgs fixes the package.
+  # The overrides below are scoped to the xanmod set: chaotic already has NixOS/nixpkgs#571181.
   boot.kernelPackages = lib.mkDefault (
     pkgs.linuxPackages_xanmod_latest.extend (final: prev: {
-      # NixOS/nixpkgs#575861 (open): otherwise depmod's index files collide with the kernel's.
+      # NixOS/nixpkgs#575861 is fixed in nixpkgs' v4l2loopback; this override is redundant.
       v4l2loopback = prev.v4l2loopback.overrideAttrs {
         preBuild = "sed -i '/depmod/d' Makefile";
         installFlags = [
