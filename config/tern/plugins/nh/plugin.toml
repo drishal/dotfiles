@@ -1,0 +1,26 @@
+schema = 1
+id = "nh"
+name = "NH"
+version = "0.1.0"
+description = "Nix builds, diffs and activation as a native Tern surface."
+icon = "box"
+host = "host.luau"
+window = "window.luau"
+
+[[blocks]]
+id = "build"
+title = "NH build"
+icon = "box"
+
+[[lenses]]
+id = "run"
+match = [
+  "nh os switch", "nh os switch *",
+  "nh os boot", "nh os boot *",
+  "nh os test", "nh os test *",
+  "nh os dry-activate", "nh os dry-activate *",
+  "nh os build", "nh os build *",
+  "nh os build-vm", "nh os build-vm *",
+  "nh home switch", "nh home switch *",
+  "nh home build", "nh home build *",
+]

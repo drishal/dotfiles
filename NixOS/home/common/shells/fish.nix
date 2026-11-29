@@ -10,6 +10,63 @@
     functions = {
       fish_prompt = "";
       fish_right_prompt = "";
+      # In a Tern pane, route build-like nh commands into the NH lens: turn off
+      # nh's own TUI and emit nix internal-json for the plugin to render. Outside
+      # Tern, or for non-build verbs, this is a transparent nh.
+      nh = ''
+        if not status is-interactive
+          command nh $argv
+          return
+        end
+        if not set -q TERN_PANE; or test -z "$TERN_PANE"
+          command nh $argv
+          return
+        end
+        if set -q TMUX; or set -q STY; or set -q ZELLIJ
+          command nh $argv
+          return
+        end
+        if set -q TERN_LENSES; and test "$TERN_LENSES" = 0
+          command nh $argv
+          return
+        end
+        if test (count $argv) -lt 2
+          command nh $argv
+          return
+        end
+        set -l area $argv[1]
+        set -l verb $argv[2]
+        if not contains -- $area os home darwin
+          command nh $argv
+          return
+        end
+        if not contains -- $verb switch boot test dry-activate build build-vm
+          command nh $argv
+          return
+        end
+        set -l flags --no-nom --log-format=internal-json
+        if test "$area" = os; and contains -- $verb switch boot test
+          if not contains -- --elevation-strategy $argv
+            and not string match -q -- '--elevation-strategy=*' $argv
+            and not contains -- --target-host $argv
+            and not string match -q -- '--target-host=*' $argv
+            set -a flags --elevation-strategy=pkexec
+          end
+        end
+        set -l out
+        set -l inserted 0
+        for arg in $argv
+          if test "$arg" = "--"; and test $inserted -eq 0
+            set -a out $flags
+            set inserted 1
+          end
+          set -a out $arg
+        end
+        if test $inserted -eq 0
+          set -a out $flags
+        end
+        command nh $out
+      '';
     };
     interactiveShellInit = ''
       for c in normal command keyword quote redirection end error param \

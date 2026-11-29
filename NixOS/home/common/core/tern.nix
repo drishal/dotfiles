@@ -15,6 +15,7 @@ in
 {
   xdg.configFile = {
     "tern/plugins/herdr.path".text = "${repo}/config/tern/plugins/herdr\n";
+    "tern/plugins/nh.path".text = "${repo}/config/tern/plugins/nh\n";
     "tern/plugins/notop.path".text = "${repo}/config/tern/plugins/notop\n";
   };
 
