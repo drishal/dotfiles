@@ -10,7 +10,9 @@ import qs.Common
 // island and drawer never show as a double shadow or a darker overlap.
 //
 // `surfaces` lists attached panels (and the popout host); each exposes its
-// surface as surfaceX/Y/W/H relative to its own x/y, plus `radius`. Fillets shrink as a surface nears the
+// surface as surfaceX/Y/W/H relative to its own x/y, plus `radius` and
+// optionally `neck` (0..1), which flares the fillets while a drawer moves so
+// it pours out of the island like liquid. Fillets shrink as a surface nears the
 // island's ends, where they would run into its rounded corners; inside the
 // corner the island's own bottom radius gives way instead, so a drawer flush
 // with the edge reads as one L-shaped piece.
@@ -81,8 +83,8 @@ Item {
             sw: modelData.surfaceW
             sh: modelData.visible ? modelData.surfaceH : 0
             br: modelData.radius
-            fl: Math.min(Theme.filletRadius, Math.max(0, root.gapL(modelData) - root.ir))
-            fr: Math.min(Theme.filletRadius, Math.max(0, root.gapR(modelData) - root.ir))
+            fl: Math.min(Theme.filletRadius * (1 + 1.2 * (modelData.neck ?? 0)), Math.max(0, root.gapL(modelData) - root.ir))
+            fr: Math.min(Theme.filletRadius * (1 + 1.2 * (modelData.neck ?? 0)), Math.max(0, root.gapR(modelData) - root.ir))
         }
     }
 

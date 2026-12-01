@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Effects
 import qs.Common
 import qs.Services
 
@@ -10,8 +11,11 @@ import qs.Services
 // mid-flight keeps its velocity) while the bodies cross-fade.
 //
 // The popout is a drawer: its surface is painted by Backdrop, joined to the
-// island, and grows down out of the bar. Horizontal speed squashes and
-// stretches it — wider and shallower while it travels, settling as it stops.
+// island, and pours out of the item that opened it: it starts as that item's
+// width, springs to full size, and is pulled back into it on close. Horizontal
+// speed squashes and stretches it — wider and shallower while it travels;
+// vertical speed thins it and flares its fillets (`neck`). Opening and closing,
+// the body resolves from blurred to sharp once the surface has most of its size.
 //
 // All bodies stay instantiated. Building one on demand meant the swap paid for
 // constructing it — WifiDetail plus an nmcli spawn — right in the middle of the
@@ -28,17 +32,40 @@ Item {
 
     // Bodies overlap and cross-fade; the shrinking surface clips the outgoing
     // one. Each is pinned to the surface's bottom edge until it fits, so it
-    // slides out of the bar instead of being uncovered in place.
+    // slides out of the bar instead of being uncovered in place. Switching
+    // cells, they also slide across like pages, towards the newly clicked side.
     component BodySlot: Item {
+        id: slot
+
         required property string bodyKey
         readonly property bool active: root.shownName === bodyKey
+        property real shift: 0
 
         width: childrenRect.width
         height: childrenRect.height
+        x: Math.round(shift)
         y: Math.round(Math.min(0, spring.h - height))
         opacity: active ? 1 : 0
         visible: opacity > 0.001
 
+        onActiveChanged: {
+            shiftAnim.stop();
+            if (!root.switching) {
+                shift = 0;
+                return;
+            }
+            shiftAnim.from = active ? root.dir * root.pageShift : shift;
+            shiftAnim.to = active ? 0 : -root.dir * root.pageShift;
+            shiftAnim.start();
+        }
+
+        Anim {
+            id: shiftAnim
+
+            target: slot
+            property: "shift"
+            type: Anim.Emphasized
+        }
         Behavior on opacity {
             Anim {
                 type: Anim.DefaultEffects
@@ -48,6 +75,11 @@ Item {
 
     property string current: ""
     property real anchorX: 0
+    property real anchorW: 0
+    // Set by toggle when one cell's popout replaces another's.
+    property bool switching: false
+    property int dir: 1
+    readonly property real pageShift: 48
 
     // A panel owns the screen while it is open, so the popout stands down —
     // otherwise clicking the CPU/RAM cluster leaves its popout sitting under
@@ -81,12 +113,19 @@ Item {
 
     // ── surface, read by Backdrop ──────────────────────────────────────────
     readonly property real deform: Math.min(0.06, Math.abs(spring.vx) * 1e-5)
+    readonly property real thin: Math.min(0.05, Math.abs(spring.vh) * 1.2e-5)
+    readonly property real neck: Math.min(1, Math.abs(spring.vh) / 2500)
     // Whole pixels, for the same reason as Panel: native text steps by pixel.
-    readonly property real surfaceX: Math.round(spring.x1 - spring.w * deform / 2)
+    readonly property real surfaceX: Math.round(spring.x1 - spring.w * (deform - thin) / 2)
     readonly property real surfaceY: barBottom
-    readonly property real surfaceW: Math.round(spring.w * (1 + deform))
+    readonly property real surfaceW: Math.round(spring.w * (1 + deform - thin))
     readonly property real surfaceH: Math.round(Math.max(0, spring.h) * (1 - deform / 2))
     readonly property real radius: Theme.radius
+
+    // True from an open-from-nothing until the spring settles; a morph between
+    // bodies after that does not blur.
+    property bool emerging: false
+    readonly property real contentFade: open && !emerging ? 1 : Math.max(0, Math.min(1, (spring.h / Math.max(1, wantH) - 0.35) / 0.45))
 
     // The input region follows the *target*, not the animated geometry: it then
     // changes twice per interaction instead of once per frame, and the popout is
@@ -96,27 +135,38 @@ Item {
     readonly property real maskW: open ? wantW : 0
     readonly property real maskH: open ? wantH : 0
 
-    function toggle(name, cx) {
+    function toggle(name, cx, cw) {
         if (blocked)
             return;
         if (current === name) {
+            switching = false;
             current = "";
             return;
         }
+        switching = current !== "";
+        if (switching)
+            dir = cx >= anchorX ? 1 : -1;
         anchorX = cx;
+        anchorW = cw ?? 0;
         current = name;
     }
     function close() {
+        switching = false;
         current = "";
     }
     function sync() {
-        // Opening from nothing: appear in place and only grow downwards.
+        // Opening from nothing: start as the bar item and grow out of it.
+        const ow = Math.min(anchorW, wantW);
         if (open && spring.h < 1) {
-            spring.x1 = wantX;
-            spring.w = wantW;
-            spring.vx = spring.vw = 0;
+            spring.x1 = anchorX - ow / 2;
+            spring.w = ow;
+            spring.vx = spring.vw = spring.vh = 0;
+            emerging = true;
         }
-        spring.retarget(wantX, wantW, open ? wantH : 0);
+        if (open)
+            spring.retarget(wantX, wantW, wantH);
+        else
+            spring.retarget(anchorX - ow / 2, ow, 0);
     }
 
     onWantWChanged: sync()
@@ -128,10 +178,13 @@ Item {
     Spring {
         id: spring
 
-        // Just under critical (2·√560 ≈ 47) — enough overshoot to feel alive,
-        // tight enough not to wobble.
-        stiffness: 560
-        damping: 42
+        // Open just under critical (2·√560 ≈ 47) — enough overshoot to feel
+        // alive, tight enough not to wobble. Close critically damped.
+        stiffness: root.open ? 560 : 640
+        damping: root.open ? 42 : 51
+
+        onSettledChanged: if (settled)
+            root.emerging = false
     }
 
     Item {
@@ -147,6 +200,15 @@ Item {
         Item {
             width: spring.w
             height: Math.max(0, spring.h)
+            opacity: root.contentFade
+            // Only layered mid-transition; settled text renders natively.
+            layer.enabled: root.contentFade > 0.001 && root.contentFade < 0.999
+            layer.effect: MultiEffect {
+                autoPaddingEnabled: false
+                blurEnabled: true
+                blurMax: 32
+                blur: 1 - root.contentFade
+            }
             transform: Scale {
                 origin.x: spring.w / 2
                 xScale: 1 + root.deform

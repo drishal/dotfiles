@@ -47,7 +47,15 @@ Item {
 
     function togglePopout(item, name) {
         if (popouts)
-            popouts.toggle(name, item.mapToItem(bar, item.width / 2, 0).x);
+            popouts.toggle(name, item.mapToItem(bar, item.width / 2, 0).x, item.width);
+    }
+    // Rect of a bar item in window coordinates: what a panel grows out of.
+    function originOf(item) {
+        const p = item.mapToItem(bar, 0, 0);
+        return Qt.rect(p.x, p.y, item.width, item.height);
+    }
+    function togglePanel(item, name) {
+        Popups.toggle(name, bar.screenName, originOf(item));
     }
 
     implicitHeight: Theme.barHeight
@@ -122,7 +130,7 @@ Item {
                 onClicked: mouse => {
                     if (mouse.button === Qt.RightButton) {
                         if (cell.panel !== "")
-                            Popups.toggle(cell.panel, bar.screenName);
+                            bar.togglePanel(cell, cell.panel);
                         return;
                     }
                     if (cell.popout !== "")
@@ -220,7 +228,7 @@ Item {
                     }
                 }
                 StateLayer {
-                    onClicked: Popups.toggle("notes", bar.screenName)
+                    onClicked: bar.togglePanel(clockAnchor, "notes")
                 }
             }
             SystemClock {
@@ -422,9 +430,11 @@ Item {
             }
 
             IconButton {
+                id: clipBtn
+
                 glyph: "󰅍"
                 anchors.verticalCenter: parent.verticalCenter
-                onClicked: Popups.toggle("clipboard", bar.screenName)
+                onClicked: bar.togglePanel(clipBtn, "clipboard")
             }
 
             Sep {
@@ -493,17 +503,21 @@ Item {
             }
 
             IconButton {
+                id: dashBtn
+
                 glyph: "󰘮"
                 glyphSize: 15
                 anchors.verticalCenter: parent.verticalCenter
-                onClicked: Popups.toggle("dashboard", bar.screenName)
+                onClicked: bar.togglePanel(dashBtn, "dashboard")
             }
             IconButton {
+                id: powerBtn
+
                 glyph: "󰐥"
                 glyphSize: 15
                 hoverFg: Theme.base08
                 anchors.verticalCenter: parent.verticalCenter
-                onClicked: Popups.toggle("powermenu", bar.screenName)
+                onClicked: bar.togglePanel(powerBtn, "powermenu")
             }
         }
     }
