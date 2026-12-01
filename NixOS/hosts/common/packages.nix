@@ -144,6 +144,7 @@
     # fish
     flameshot
     fluent-reader
+    fluffychat
     foremost
     flex
     freetype
