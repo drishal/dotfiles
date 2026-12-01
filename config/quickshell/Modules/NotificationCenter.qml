@@ -57,8 +57,7 @@ Panel {
         win.foldedApps = f;
     }
     function clearGroup(app) {
-        for (const e of Notif.list.filter(e => win.appOf(e) === app))
-            Notif.dismiss(e.n);
+        Notif.dismissMany(Notif.list.filter(e => win.appOf(e) === app).map(e => e.n));
     }
 
     readonly property var grouping: {

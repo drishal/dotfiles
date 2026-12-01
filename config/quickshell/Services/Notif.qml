@@ -55,10 +55,18 @@ Singleton {
             n.dismiss();
         } catch (e) {}
     }
+    // Drops every entry in one list update before dismissing. One dismiss per
+    // update re-headed and unfolded folded groups mid-clear, adding rows whose
+    // add transition raced the removal and stranded a card on screen.
+    function dismissMany(ns) {
+        const gone = new Set(ns);
+        root.list = root.list.filter(e => !gone.has(e.n));
+        root.popups = root.popups.filter(e => !gone.has(e.n));
+        for (const n of ns)
+            root.dismiss(n);
+    }
     function clearAll() {
-        const snapshot = root.list.slice();
-        for (const e of snapshot)
-            root.dismiss(e.n);
+        root.dismissMany(root.list.map(e => e.n));
     }
     function toggleDnd() {
         root.dnd = !root.dnd;
