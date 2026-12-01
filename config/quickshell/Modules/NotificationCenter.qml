@@ -165,6 +165,11 @@ Panel {
                             // folding tucks them back under the head.
                             add: Transition {
                                 SequentialAnimation {
+                                    // Hidden through the stagger pause, not shown in place first.
+                                    PropertyAction {
+                                        property: "opacity"
+                                        value: 0
+                                    }
                                     PauseAnimation {
                                         duration: Math.max(0, ViewTransition.index - (ViewTransition.targetIndexes[0] ?? 0)) * 45
                                     }
@@ -193,10 +198,17 @@ Panel {
                                     type: Anim.FastEffects
                                 }
                             }
+                            // A displacement interrupts a running add, which
+                            // otherwise strands the card at its mid-fade opacity.
                             displaced: Transition {
                                 Anim {
                                     property: "y"
                                     type: Anim.Emphasized
+                                }
+                                Anim {
+                                    property: "opacity"
+                                    to: card.clearing ? 0 : 1
+                                    type: Anim.DefaultEffects
                                 }
                             }
 
