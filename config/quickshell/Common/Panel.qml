@@ -46,6 +46,10 @@ Item {
     property rect morphFrom: Qt.rect(0, 0, 0, 0)
     readonly property bool morphing: morphFrom.width > 0
 
+    // Window-coordinate centre of the opener, for panels that position
+    // themselves under it. `origin` is panel-relative, so it can't drive `x`.
+    property real openerX: 0
+
     default property alias content: inner.data
 
     property real fade: shown ? 1 : 0
@@ -156,6 +160,11 @@ Item {
             return;
         }
         if (shown) {
+            const opener = name ? Popups.originFor(screenName) : null;
+            if (opener)
+                openerX = opener.x + opener.width / 2;
+            else if (parent)
+                openerX = parent.width / 2;
             const prev = Popups.panelFor(screenName, Popups.previousFor(screenName));
             handoffOut = false;
             if (canHandOff(prev)) {
@@ -206,10 +215,17 @@ Item {
         Popups.register(screenName, name, root)
     Component.onDestruction: if (name)
         Popups.unregister(screenName, name, root)
-    onWidthChanged: if (attached && !emerged)
-        retarget()
-    onHeightChanged: if (attached && !emerged)
-        retarget()
+    // A live body may resize while opening. Fall out of the transition at its
+    // new resting geometry rather than restarting or interrupting a handoff.
+    function adoptSize() {
+        if (!attached || !shown || handoffIn)
+            return;
+        if (!emerged)
+            spring.settle();
+        emerged = true;
+    }
+    onWidthChanged: adoptSize()
+    onHeightChanged: adoptSize()
     Component.onCompleted: {
         if (name)
             Popups.register(screenName, name, root);
@@ -274,6 +290,17 @@ Item {
         function onShownChanged() {
             if (root.peer && !root.peer.shown)
                 root.endHandoff();
+        }
+        // The peer may not be positioned yet when the handoff starts, and a
+        // live body can resize it: keep chasing its rect.
+        function onXChanged() {
+            root.retarget();
+        }
+        function onWidthChanged() {
+            root.retarget();
+        }
+        function onHeightChanged() {
+            root.retarget();
         }
     }
     Behavior on fade {

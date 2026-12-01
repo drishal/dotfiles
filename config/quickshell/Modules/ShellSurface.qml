@@ -24,6 +24,7 @@ PanelWindow {
     required property var modelData
 
     readonly property string screenName: win.screen ? win.screen.name : ""
+    readonly property var drawers: [networkPopout, statsPopout, batteryPopout, dashboard, notes, clipboard, powermenu, processes, cheatsheet, overview]
     readonly property bool anyPanel: Popups.current(screenName) !== ""
 
     // A fullscreen window covers the Top layer anyway; sliding the bar out
@@ -33,10 +34,8 @@ PanelWindow {
     property real hidden: fullscreen ? 1 : 0
     readonly property real hideY: -hidden * (Theme.barHeight + 16)
 
-    onFullscreenChanged: if (fullscreen) {
-        Popups.closeAll(screenName);
-        popouts.close();
-    }
+    onFullscreenChanged: if (fullscreen)
+        Popups.closeAll(screenName)
 
     Behavior on hidden {
         Anim {
@@ -68,11 +67,14 @@ PanelWindow {
             width: win.fullscreen ? 0 : bar.width - bar.islandInset * 2
             height: win.fullscreen ? 0 : bar.height - bar.islandTop
         }
-        Region {
-            x: popouts.maskX
-            y: popouts.maskY
-            width: popouts.maskW
-            height: popouts.maskH
+        PanelRegion {
+            panel: networkPopout
+        }
+        PanelRegion {
+            panel: statsPopout
+        }
+        PanelRegion {
+            panel: batteryPopout
         }
         PanelRegion {
             panel: dashboard
@@ -102,12 +104,9 @@ PanelWindow {
     // bar itself are inside the window, so switching between bar items does not
     // clear.
     HyprlandFocusGrab {
-        active: win.anyPanel || popouts.open
+        active: win.anyPanel
         windows: [win]
-        onCleared: {
-            Popups.closeAll(win.screenName);
-            popouts.close();
-        }
+        onCleared: Popups.closeAll(win.screenName)
     }
 
     // Dims everything behind the power menu; input still goes through the
@@ -123,7 +122,7 @@ PanelWindow {
         anchors.fill: parent
         islandX: bar.islandInset
         islandW: bar.width - bar.islandInset * 2
-        surfaces: [popouts, dashboard, notes, clipboard, powermenu, processes, cheatsheet, overview]
+        surfaces: win.drawers
         transform: Translate {
             y: win.hideY
         }
@@ -138,19 +137,60 @@ PanelWindow {
 
         screenName: win.screenName
         barScreen: win.screen
-        popouts: popouts
         transform: Translate {
             y: win.hideY
         }
     }
 
-    PopoutHost {
-        id: popouts
+    Panel {
+        id: networkPopout
 
-        anchors.fill: parent
+        name: "network"
+        anchors.top: parent.top
+        anchors.topMargin: Theme.barHeight
+        width: networkBody.implicitWidth
+        height: networkBody.implicitHeight
+        x: Math.max(Theme.islandInset, Math.min(parent.width - width - Theme.islandInset, (openerX - width / 2)))
         screenName: win.screenName
+
+        NetPopout {
+            id: networkBody
+            live: networkPopout.shown
+        }
     }
 
+    Panel {
+        id: statsPopout
+
+        name: "stats"
+        anchors.top: parent.top
+        anchors.topMargin: Theme.barHeight
+        width: statsBody.implicitWidth
+        height: statsBody.implicitHeight
+        x: Math.max(Theme.islandInset, Math.min(parent.width - width - Theme.islandInset, (openerX - width / 2)))
+        screenName: win.screenName
+
+        StatsPopout {
+            id: statsBody
+            live: statsPopout.shown
+        }
+    }
+
+    Panel {
+        id: batteryPopout
+
+        name: "battery"
+        anchors.top: parent.top
+        anchors.topMargin: Theme.barHeight
+        width: batteryBody.implicitWidth
+        height: batteryBody.implicitHeight
+        x: Math.max(Theme.islandInset, Math.min(parent.width - width - Theme.islandInset, (openerX - width / 2)))
+        screenName: win.screenName
+
+        BatteryPopout {
+            id: batteryBody
+        }
+    }
     Dashboard {
         id: dashboard
 

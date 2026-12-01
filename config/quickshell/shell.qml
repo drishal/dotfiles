@@ -41,6 +41,9 @@ ShellRoot {
         function open(name: string): void {
             Popups.open(name, focusedScreen());
         }
+        function debugCurrent(): string {
+            return focusedScreen() + ":" + Popups.current(focusedScreen());
+        }
         function close(name: string): void {
             Popups.close(name, focusedScreen());
         }

@@ -18,8 +18,6 @@ Item {
 
     required property string screenName
     required property var barScreen
-    property Item popouts: null
-
     readonly property int islandInset: Theme.islandInset
     readonly property int islandTop: Theme.islandTop
     readonly property alias island: island
@@ -46,8 +44,7 @@ Item {
     Component.onCompleted: Qt.callLater(updateStatsAnchor)
 
     function togglePopout(item, name) {
-        if (popouts)
-            popouts.toggle(name, item.mapToItem(bar, item.width / 2, 0).x, item.width);
+        Popups.toggle(name, bar.screenName, originOf(item));
     }
     // Rect of a bar item in window coordinates: what a panel grows out of.
     function originOf(item) {
