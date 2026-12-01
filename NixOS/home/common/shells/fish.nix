@@ -44,7 +44,10 @@
           command nh $argv
           return
         end
-        set -l flags --no-nom --log-format=internal-json
+        set -l flags --no-rom --log-format=internal-json
+        if nh --version | string match -qr '^nh ([0-3]\.|4\.[0-4](\.|$))'
+          set flags --no-nom --log-format=internal-json
+        end
         if test "$area" = os; and contains -- $verb switch boot test
           if not contains -- --elevation-strategy $argv
             and not string match -q -- '--elevation-strategy=*' $argv

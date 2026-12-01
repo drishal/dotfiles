@@ -74,7 +74,6 @@ type State = {
 	closed: boolean,
 	restored: boolean,
 	lens: boolean?,
-	nix_events: boolean?,
 	note: string?,
 }
 
@@ -365,7 +364,6 @@ local function handle_msg(state: State, m: any)
 end
 
 local function handle_nix(state: State, m: any)
-	state.nix_events = true
 	local action = strs(m.action)
 	if action == "start" then
 		handle_start(state, m)
@@ -1711,9 +1709,6 @@ local lens: LensDef<State> = {
 		finish_run(state, status)
 	end,
 	view = function(state)
-		if not state.nix_events then
-			return nil
-		end
 		return view(state, nil).main
 	end,
 	event = function(state, ev, cx)
