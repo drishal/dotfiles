@@ -7,7 +7,8 @@ import qs.Common
 // flows while `playing` and flattens out when paused; the rest is a flat
 // track. The wave is built once one wavelength longer than the bar and only
 // translated to flow, so a playing bar costs no geometry rebuilds — those
-// happen only while the amplitude eases in or out. Emits `seek` on click.
+// happen only while the amplitude eases in or out. Click or drag to seek;
+// `seek` fires on release, `scrub` previews the drag.
 Item {
     id: root
 
@@ -22,11 +23,15 @@ Item {
 
     signal seek(real fraction)
 
-    readonly property real amplitude: playing ? waveHeight : 0
+    // Held briefly after release so the bar doesn't snap back before the player reports the new position.
+    readonly property bool scrubbing: (mouse.pressed || settle.running) && seekable
+    property real scrub: 0
+
+    readonly property real amplitude: playing && !scrubbing ? waveHeight : 0
     property real amp: amplitude
     property real phase: 0
     readonly property real mid: height / 2
-    property real split: Math.round(Math.max(0, Math.min(1, value)) * width)
+    property real split: Math.round(Math.max(0, Math.min(1, scrubbing ? scrub : value)) * width)
     readonly property real gap: 6
 
     implicitHeight: 16
@@ -37,6 +42,8 @@ Item {
         }
     }
     Behavior on split {
+        enabled: !root.scrubbing
+
         Anim {
             type: Anim.StandardSmall
         }
@@ -95,17 +102,45 @@ Item {
     Rectangle {
         x: root.split - width / 2
         y: root.mid - height / 2
-        width: 4
-        height: root.thickness + 2 * root.waveHeight + 4
-        radius: 2
+        width: root.scrubbing ? 6 : 4
+        height: root.thickness + 2 * root.waveHeight + (root.scrubbing ? 8 : 4)
+        radius: width / 2
         color: root.color
-        visible: root.value > 0
+        visible: root.value > 0 || root.scrubbing
+
+        Behavior on width {
+            Anim {
+                type: Anim.FastSpatial
+            }
+        }
+        Behavior on height {
+            Anim {
+                type: Anim.FastSpatial
+            }
+        }
     }
 
     MouseArea {
+        id: mouse
+
         anchors.fill: parent
+        anchors.topMargin: -4
+        anchors.bottomMargin: -4
         enabled: root.seekable
+        preventStealing: true
         cursorShape: root.seekable ? Qt.PointingHandCursor : Qt.ArrowCursor
-        onClicked: event => root.seek(Math.max(0, Math.min(1, event.x / width)))
+        onPressed: event => root.scrub = Math.max(0, Math.min(1, event.x / width))
+        onPositionChanged: event => root.scrub = Math.max(0, Math.min(1, event.x / width))
+        onReleased: event => {
+            root.scrub = Math.max(0, Math.min(1, event.x / width));
+            settle.restart();
+            root.seek(root.scrub);
+        }
+    }
+
+    Timer {
+        id: settle
+
+        interval: 700
     }
 }

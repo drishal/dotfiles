@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import Quickshell
-import Quickshell.Services.Mpris
 import Quickshell.Bluetooth
 import Quickshell.Widgets
 import qs.Common
@@ -431,129 +430,12 @@ Panel {
             }
 
             // ── media player ──
-            StyledRect {
-                id: mediaCard
-
-                readonly property bool playing: win.player !== null && win.player.playbackState === MprisPlaybackState.Playing
-
+            NowPlaying {
                 width: parent.width
                 visible: win.player !== null
-                implicitHeight: 58 + (progress.visible ? progress.implicitHeight + 6 : 0)
-                radius: Theme.radiusSm
-                color: Theme.card
-                border.width: 1
-                border.color: Theme.base02
-                clip: true
-
-                Visualizer {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.margins: 1
-                    height: parent.height * 0.7
-                    active: mediaCard.playing && win.shown
-                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.12)
-                }
-
-                MediaProgress {
-                    id: progress
-
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.margins: 10
-                    anchors.bottomMargin: 8
-                    player: win.player
-                }
-
-                Row {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 10
-                    height: 38
-                    spacing: 10
-
-                    ClippingRectangle {
-                        width: 38
-                        height: 38
-                        radius: 10
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: Theme.base02
-
-                        Image {
-                            anchors.fill: parent
-                            source: Players.artUrl(win.player)
-                            fillMode: Image.PreserveAspectCrop
-                            visible: status === Image.Ready
-                            // Album art is routinely 1000px square for a 38px slot.
-                            sourceSize.width: 76
-                            sourceSize.height: 76
-                        }
-                    }
-                    Column {
-                        width: parent.width - 38 - ctlRow.width - 20
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 2
-
-                        ScrollingText {
-                            width: parent.width
-                            text: win.player ? (win.player.trackTitle || "Unknown") : ""
-                            font.weight: Font.DemiBold
-                        }
-                        StyledText {
-                            width: parent.width
-                            text: win.player ? (win.player.trackArtist || "") : ""
-                            color: Theme.inkDim
-                            font.pixelSize: 11
-                            elide: Text.ElideRight
-                        }
-                    }
-                    Row {
-                        id: ctlRow
-
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 4
-
-                        Repeater {
-                            model: ["prev", "toggle", "next"]
-
-                            delegate: StyledRect {
-                                id: mediaBtn
-
-                                required property var modelData
-
-                                readonly property bool isPlay: modelData === "toggle"
-
-                                width: 30
-                                height: 30
-                                radius: 999
-                                color: "transparent"
-
-                                StyledIcon {
-                                    anchors.centerIn: parent
-                                    text: mediaBtn.isPlay ? (win.player && win.player.playbackState === MprisPlaybackState.Playing ? "󰏤" : "󰐊") : (mediaBtn.modelData === "prev" ? "󰒮" : "󰒭")
-                                    font.pixelSize: mediaBtn.isPlay ? 17 : 15
-                                    color: mediaBtn.isPlay || mediaState.containsMouse ? Theme.accent : Theme.inkDim
-                                }
-                                StateLayer {
-                                    id: mediaState
-
-                                    onClicked: {
-                                        if (!win.player)
-                                            return;
-                                        if (mediaBtn.modelData === "prev")
-                                            win.player.previous();
-                                        else if (mediaBtn.modelData === "next")
-                                            win.player.next();
-                                        else
-                                            win.player.togglePlaying();
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                player: win.player
+                live: win.shown && visible
+                onRaised: win.close()
             }
         }
     }
