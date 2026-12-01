@@ -51,13 +51,84 @@ Panel {
     function isFolded(app, count) {
         return count > 1 && (win.foldedApps[app] ?? count >= 3);
     }
+    // Set around grouping changes: rows they add skip the drop-in arrival,
+    // and those in `revealing` grow open from zero height instead.
+    property bool regrouping: false
+    property var revealing: new Set()
+    function markRegroup(reveal) {
+        win.regrouping = true;
+        win.revealing = new Set(reveal);
+        regroupTimer.restart();
+    }
+    Timer {
+        id: regroupTimer
+        interval: 150
+        onTriggered: {
+            win.regrouping = false;
+            win.revealing = new Set();
+        }
+    }
+
     function toggleGroup(app, count) {
         const f = Object.assign({}, win.foldedApps);
         f[app] = !win.isFolded(app, count);
+        const members = Notif.list.filter(e => win.appOf(e) === app);
+        if (f[app]) {
+            win.markRegroup([]);
+            win.keepScroll(() => win.foldedApps = f);
+            return;
+        }
+        win.markRegroup(members.slice(1));
+        const v = nlistScroll;
+        const from = v.contentY;
         win.foldedApps = f;
+        v.forceLayout();
+        // The revealed rows start at zero height, so aim for where the group
+        // ends once they are open, without pushing the head off the top.
+        const head = win.grouping.rows.indexOf(members[0]);
+        const h = v.itemAtIndex(head);
+        if (!h)
+            return;
+        let bottom = h.y + h.fullHeight;
+        for (let i = head + 1; i < head + members.length; i++) {
+            const it = v.itemAtIndex(i);
+            bottom += it ? it.fullHeight : h.fullHeight;
+        }
+        const want = Math.min(bottom - v.height, h.y);
+        win.scrollFrom(from, Math.max(from, want));
+    }
+    // Dismissing a folded head lets its successor take its place as is; any
+    // further rows from the group unfolding (3 → 2) grow open.
+    function dismissCard(n, group) {
+        if (group && group.folded) {
+            const rest = Notif.list.filter(e => win.appOf(e) === group.app && e.n !== n);
+            win.markRegroup(rest.slice(1));
+        }
+        Notif.dismiss(n);
     }
     function clearGroup(app) {
-        Notif.dismissMany(Notif.list.filter(e => win.appOf(e) === app).map(e => e.n));
+        win.keepScroll(() => Notif.dismissMany(Notif.list.filter(e => win.appOf(e) === app).map(e => e.n)));
+    }
+
+    // Shrinking the list while scrolled to its end makes ListView clamp
+    // contentY in one jump; ease to the clamped position instead.
+    function keepScroll(change) {
+        const v = nlistScroll;
+        const from = v.contentY;
+        change();
+        v.forceLayout();
+        const top = v.originY - v.topMargin;
+        const end = Math.max(top, v.originY + v.contentHeight + v.bottomMargin - v.height);
+        win.scrollFrom(from, Math.max(top, Math.min(from, end)));
+    }
+    function scrollFrom(from, to) {
+        foldScroll.stop();
+        nlistScroll.contentY = from;
+        if (Math.abs(to - from) < 1)
+            return;
+        foldScroll.from = from;
+        foldScroll.to = to;
+        foldScroll.start();
     }
 
     readonly property var grouping: {
@@ -122,7 +193,7 @@ Panel {
         // the state must outlive it before new arrivals can be shown again.
         Timer {
             id: clearSettleTimer
-            interval: Theme.animDurations[Anim.FastEffects] + 60
+            interval: Theme.animDurations[Anim.Emphasized] + 60
             onTriggered: card.clearing = false
         }
         Row {
@@ -152,50 +223,49 @@ Panel {
                             id: nlistScroll
 
                             anchors.fill: parent
-                            spacing: 6
+                            // The gap lives inside each row so it opens and closes
+                            // with the card; ListView spacing could not.
+                            readonly property int gap: 6
                             clip: true
+
+                            onMovementStarted: foldScroll.stop()
+
+                            Anim {
+                                id: foldScroll
+                                target: nlistScroll
+                                property: "contentY"
+                                type: Anim.Emphasized
+                            }
 
                             model: ScriptModel {
                                 values: win.grouping.rows
                             }
 
-                            // Android-style stack: unfolding slides each card
-                            // out from underneath the one above it (staggered,
-                            // no overshoot) while the rows below make room;
-                            // folding tucks them back under the head.
-                            add: Transition {
-                                SequentialAnimation {
-                                    // Hidden through the stagger pause, not shown in place first.
-                                    PropertyAction {
-                                        property: "opacity"
-                                        value: 0
-                                    }
-                                    PauseAnimation {
-                                        duration: Math.max(0, ViewTransition.index - (ViewTransition.targetIndexes[0] ?? 0)) * 45
-                                    }
-                                    ParallelAnimation {
-                                        Anim {
-                                            property: "y"
-                                            from: ViewTransition.destination.y - 60
-                                            type: Anim.Emphasized
-                                        }
-                                        Anim {
-                                            property: "opacity"
-                                            from: 0
-                                            to: 1
-                                            type: Anim.DefaultEffects
-                                        }
-                                    }
+                            add: win.regrouping ? null : arriveAdd
+
+                            // New notifications drop in from above.
+                            Transition {
+                                id: arriveAdd
+                                Anim {
+                                    property: "y"
+                                    from: ViewTransition.destination.y - 60
+                                    type: Anim.Emphasized
                                 }
-                            }
-                            // Fade only: ViewTransition.item is null while a
-                            // remove transition is being built, so a `y`
-                            // target threw and the slide never ran.
-                            remove: Transition {
                                 Anim {
                                     property: "opacity"
+                                    from: 0
+                                    to: 1
+                                    type: Anim.DefaultEffects
+                                }
+                            }
+                            // Removed rows close up, mirroring the reveal. No `y`
+                            // here: ViewTransition.item is null while a remove
+                            // transition is being built, so a `y` target threw.
+                            remove: Transition {
+                                Anim {
+                                    property: "reveal"
                                     to: 0
-                                    type: Anim.FastEffects
+                                    type: Anim.Emphasized
                                 }
                             }
                             // A displacement interrupts a running add, which
@@ -207,308 +277,342 @@ Panel {
                                 }
                                 Anim {
                                     property: "opacity"
-                                    to: card.clearing ? 0 : 1
+                                    to: 1
                                     type: Anim.DefaultEffects
                                 }
                             }
 
-                            delegate: StyledRect {
-                            id: ncard
-                            required property var modelData
-                            required property int index
-                            // modelData.n goes null transiently while the
-                            // ScriptModel recycles delegates during a reload;
-                            // every nested binding reads through this guard.
-                            readonly property var n: modelData ? modelData.n : null
-                            readonly property var acts: n ? Notif.visibleActions(n) : []
-                            readonly property var group: modelData ? (win.grouping.heads.get(modelData) ?? null) : null
-                            readonly property bool isHead: group !== null && group.count > 1
-                            width: nlistScroll.width - 4
-                            z: -index // earlier cards cover later ones sliding out from beneath them
-                            radius: 12
-                            color: ncma.containsMouse ? Theme.cardHi : Theme.card
-                            border.width: n && n.urgency === NotificationUrgency.Critical ? 1 : 0
-                            border.color: Theme.base08
-                            implicitHeight: ncontent.implicitHeight + 18 + (isHead ? groupHeader.height : 0)
+                            delegate: Item {
+                                id: slot
+                                required property var modelData
+                                required property int index
+                                // Scales the row, gap included: unfolding grows it from
+                                // 0 and removal shrinks it, so the rows below follow the
+                                // card's edge frame by frame instead of a separate transition.
+                                property real reveal: 1
+                                readonly property real fullHeight: ncard.implicitHeight + nlistScroll.gap
+                                width: nlistScroll.width - 4
+                                height: fullHeight * reveal
+                                clip: reveal < 1
+                                // Earlier cards cover later ones; removed ones sink under all.
+                                z: index >= 0 ? -index : -1000
 
-                            // The remove transition leaves a faded card;
-                            // a pooled delegate must not come back that way.
-                            ListView.onReused: {
-                                ncard.opacity = 1;
-                            }
-
-                            // The next card of a folded group, peeking out
-                            // from underneath (fits in the list spacing).
-                            StyledRect {
-                                z: -1
-                                visible: ncard.isHead && ncard.group.folded
-                                x: 10
-                                y: ncard.height - 8
-                                width: ncard.width - 20
-                                height: 13
-                                radius: 8
-                                color: "transparent"
-                                border.width: 1
-                                border.color: Theme.base02
-                            }
-
-                            // Staggered slide-out on Clear all: each card glides
-                            // off to the right + fades, delayed by its position
-                            // (mirrors ags .ncard.clearing-out). Translate keeps
-                            // the Column positioner from fighting the motion.
-                            transform: Translate {
-                                id: ncardSlide
-                            }
-                            states: State {
-                                name: "clearing"
-                                when: card.clearing
-                                PropertyChanges {
-                                    target: ncardSlide
-                                    x: 520
-                                }
-                                PropertyChanges {
-                                    target: ncard
-                                    opacity: 0
-                                }
-                            }
-                            transitions: Transition {
-                                to: "clearing"
-                                SequentialAnimation {
-                                    PauseAnimation {
-                                        // Clamped: index is -1 while a delegate is
-                                        // recycled, and the stagger must match
-                                        // card.clearDelay.
-                                        duration: Math.max(0, Math.min(ncard.index, card.staggerMax)) * card.staggerStep
-                                    }
-                                    ParallelAnimation {
-                                        Anim {
-                                            target: ncardSlide
-                                            property: "x"
-                                            type: Anim.EmphasizedAccel
-                                        }
-                                        Anim {
-                                            target: ncard
-                                            property: "opacity"
-                                            type: Anim.EmphasizedAccel
-                                        }
+                                function startReveal() {
+                                    revealAnim.stop();
+                                    if (win.revealing.has(slot.modelData)) {
+                                        slot.reveal = 0;
+                                        revealAnim.start();
+                                    } else {
+                                        slot.reveal = 1;
                                     }
                                 }
-                            }
+                                Component.onCompleted: startReveal()
+                                // Pooled delegates come back shrunk and faded from removal.
+                                ListView.onReused: {
+                                    slot.opacity = 1;
+                                    startReveal();
+                                }
+                                Anim {
+                                    id: revealAnim
+                                    target: slot
+                                    property: "reveal"
+                                    from: 0
+                                    to: 1
+                                    type: Anim.Emphasized
+                                }
 
-                            MouseArea {
-                                id: ncma
-                                anchors.fill: parent
-                                hoverEnabled: true
-                            }
+                                StyledRect {
+                                id: ncard
+                                readonly property var modelData: slot.modelData
+                                readonly property int index: slot.index
+                                // modelData.n goes null transiently while the
+                                // ScriptModel recycles delegates during a reload;
+                                // every nested binding reads through this guard.
+                                readonly property var n: modelData ? modelData.n : null
+                                readonly property var acts: n ? Notif.visibleActions(n) : []
+                                readonly property var group: modelData ? (win.grouping.heads.get(modelData) ?? null) : null
+                                readonly property bool isHead: group !== null && group.count > 1
+                                width: parent.width
+                                height: implicitHeight
+                                radius: 12
+                                color: ncma.containsMouse ? Theme.cardHi : Theme.card
+                                border.width: n && n.urgency === NotificationUrgency.Critical ? 1 : 0
+                                border.color: Theme.base08
+                                implicitHeight: ncontent.implicitHeight + 18 + (isHead ? groupHeader.height : 0)
 
-                            // group header: app · count, clear group, fold
-                            Item {
-                                id: groupHeader
-                                visible: ncard.isHead
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.leftMargin: 12
-                                anchors.rightMargin: 8
-                                height: ncard.isHead ? 28 : 0
+                                // The next card of a folded group, peeking out
+                                // from underneath (fits in the row's gap).
+                                StyledRect {
+                                    z: -1
+                                    visible: ncard.isHead && ncard.group.folded
+                                    x: 10
+                                    y: ncard.height - 8
+                                    width: ncard.width - 20
+                                    height: 13
+                                    radius: 8
+                                    color: "transparent"
+                                    border.width: 1
+                                    border.color: Theme.base02
+                                }
 
-                                Row {
+                                // Staggered slide-out on Clear all: each card glides
+                                // off to the right + fades, delayed by its position
+                                // (mirrors ags .ncard.clearing-out). Translate keeps
+                                // the Column positioner from fighting the motion.
+                                transform: Translate {
+                                    id: ncardSlide
+                                }
+                                states: State {
+                                    name: "clearing"
+                                    when: card.clearing
+                                    PropertyChanges {
+                                        target: ncardSlide
+                                        x: 520
+                                    }
+                                    PropertyChanges {
+                                        target: ncard
+                                        opacity: 0
+                                    }
+                                }
+                                transitions: Transition {
+                                    to: "clearing"
+                                    SequentialAnimation {
+                                        PauseAnimation {
+                                            // Clamped: index is -1 while a delegate is
+                                            // recycled, and the stagger must match
+                                            // card.clearDelay.
+                                            duration: Math.max(0, Math.min(ncard.index, card.staggerMax)) * card.staggerStep
+                                        }
+                                        ParallelAnimation {
+                                            Anim {
+                                                target: ncardSlide
+                                                property: "x"
+                                                type: Anim.EmphasizedAccel
+                                            }
+                                            Anim {
+                                                target: ncard
+                                                property: "opacity"
+                                                type: Anim.EmphasizedAccel
+                                            }
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: ncma
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                }
+
+                                // group header: app · count, clear group, fold
+                                Item {
+                                    id: groupHeader
+                                    visible: ncard.isHead
                                     anchors.left: parent.left
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    anchors.verticalCenterOffset: 3
-                                    spacing: 6
-                                    StyledText {
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 8
+                                    height: ncard.isHead ? 28 : 0
+
+                                    Row {
+                                        anchors.left: parent.left
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: ncard.group ? ncard.group.app : ""
-                                        color: Theme.accent
-                                        font.pixelSize: 11
-                                        font.weight: Font.DemiBold
-                                    }
-                                    StyledRect {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: countText.implicitWidth + 10
-                                        height: 16
-                                        radius: 8
-                                        color: Theme.base02
+                                        anchors.verticalCenterOffset: 3
+                                        spacing: 6
                                         StyledText {
-                                            id: countText
-                                            anchors.centerIn: parent
-                                            text: ncard.group ? ncard.group.count : ""
-                                            color: Theme.inkDim
-                                            font.pixelSize: 10
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: ncard.group ? ncard.group.app : ""
+                                            color: Theme.accent
+                                            font.pixelSize: 11
                                             font.weight: Font.DemiBold
                                         }
-                                    }
-                                }
-                                Row {
-                                    anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    anchors.verticalCenterOffset: 3
-                                    spacing: 2
-                                    Repeater {
-                                        model: ["clear", "fold"]
-                                        delegate: StyledRect {
-                                            id: gbtn
-                                            required property string modelData
-                                            width: 24
-                                            height: 22
+                                        StyledRect {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: countText.implicitWidth + 10
+                                            height: 16
                                             radius: 8
-                                            StyledIcon {
+                                            color: Theme.base02
+                                            StyledText {
+                                                id: countText
                                                 anchors.centerIn: parent
-                                                text: gbtn.modelData === "clear" ? "󰎟" : "󰅀"
-                                                rotation: gbtn.modelData === "fold" && ncard.group && !ncard.group.folded ? 180 : 0
-                                                color: gbState.containsMouse ? (gbtn.modelData === "clear" ? Theme.base08 : Theme.ink) : Theme.inkDim
-                                                font.pixelSize: 13
-                                                Behavior on rotation {
-                                                    Anim {
-                                                        type: Anim.DefaultSpatial
+                                                text: ncard.group ? ncard.group.count : ""
+                                                color: Theme.inkDim
+                                                font.pixelSize: 10
+                                                font.weight: Font.DemiBold
+                                            }
+                                        }
+                                    }
+                                    Row {
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.verticalCenterOffset: 3
+                                        spacing: 2
+                                        Repeater {
+                                            model: ["clear", "fold"]
+                                            delegate: StyledRect {
+                                                id: gbtn
+                                                required property string modelData
+                                                width: 24
+                                                height: 22
+                                                radius: 8
+                                                StyledIcon {
+                                                    anchors.centerIn: parent
+                                                    text: gbtn.modelData === "clear" ? "󰎟" : "󰅀"
+                                                    rotation: gbtn.modelData === "fold" && ncard.group && !ncard.group.folded ? 180 : 0
+                                                    color: gbState.containsMouse ? (gbtn.modelData === "clear" ? Theme.base08 : Theme.ink) : Theme.inkDim
+                                                    font.pixelSize: 13
+                                                    Behavior on rotation {
+                                                        Anim {
+                                                            type: Anim.DefaultSpatial
+                                                        }
+                                                    }
+                                                }
+                                                StateLayer {
+                                                    id: gbState
+                                                    onClicked: {
+                                                        if (!ncard.group)
+                                                            return;
+                                                        if (gbtn.modelData === "clear")
+                                                            win.clearGroup(ncard.group.app);
+                                                        else
+                                                            win.toggleGroup(ncard.group.app, ncard.group.count);
                                                     }
                                                 }
                                             }
-                                            StateLayer {
-                                                id: gbState
-                                                onClicked: {
-                                                    if (!ncard.group)
-                                                        return;
-                                                    if (gbtn.modelData === "clear")
-                                                        win.clearGroup(ncard.group.app);
-                                                    else
-                                                        win.toggleGroup(ncard.group.app, ncard.group.count);
-                                                }
-                                            }
                                         }
                                     }
                                 }
-                            }
 
-                            Row {
-                                id: ncontent
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: groupHeader.visible ? groupHeader.bottom : parent.top
-                                anchors.margins: 9
-                                anchors.leftMargin: 12
-                                anchors.rightMargin: 12
-                                spacing: 10
+                                Row {
+                                    id: ncontent
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: groupHeader.visible ? groupHeader.bottom : parent.top
+                                    anchors.margins: 9
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 10
 
-                                // icon / image
-                                StyledRect {
-                                    width: 34
-                                    height: 34
-                                    radius: 999
-                                    color: n && n.image ? "transparent" : Theme.base02
-                                    clip: true
-                                    Image {
-                                        anchors.fill: parent
-                                        source: n && n.image ? n.image : ""
-                                        visible: status === Image.Ready
-                                        fillMode: Image.PreserveAspectCrop
-                                        // Without this a screenshot notification
-                                        // decodes at full resolution for a 34px avatar.
-                                        sourceSize.width: 68
-                                        sourceSize.height: 68
-                                    }
-                                    StyledText {
-                                        anchors.centerIn: parent
-                                        visible: !(n && n.image)
-                                        text: "󰂚"
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 15
-                                        color: Theme.accent
-                                    }
-                                }
-
-                                Column {
-                                    // Reference the card's explicit width, NOT parent (the Row):
-                                    // a Row sizes to its children, so `parent.width - N` here
-                                    // would be a circular dependency that collapses the text.
-                                    // card width − (12+12 margins + 34 icon + 10 spacing).
-                                    width: ncard.width - 68
-                                    spacing: 1
-                                    Row {
-                                        width: parent.width
-                                        spacing: 6
-                                        StyledText {
-                                            width: parent.width - tt.width - cl.width - 12
-                                            text: n ? (n.summary || n.appName || "Notification") : ""
-                                            color: Theme.ink
-                                            font.family: Theme.fontSans
-                                            font.pixelSize: 13
-                                            font.weight: Font.DemiBold
-                                            elide: Text.ElideRight
+                                    // icon / image
+                                    StyledRect {
+                                        width: 34
+                                        height: 34
+                                        radius: 999
+                                        color: ncard.n && ncard.n.image ? "transparent" : Theme.base02
+                                        clip: true
+                                        Image {
+                                            anchors.fill: parent
+                                            source: ncard.n && ncard.n.image ? ncard.n.image : ""
+                                            visible: status === Image.Ready
+                                            fillMode: Image.PreserveAspectCrop
+                                            // Without this a screenshot notification
+                                            // decodes at full resolution for a 34px avatar.
+                                            sourceSize.width: 68
+                                            sourceSize.height: 68
                                         }
                                         StyledText {
-                                            id: tt
-                                            text: ncard.modelData ? Qt.formatDateTime(new Date(ncard.modelData.time), "HH:mm") : ""
-                                            color: Theme.inkDim
-                                            font.family: Theme.fontSans
-                                            font.pixelSize: 11
-                                            anchors.verticalCenter: parent.verticalCenter
-                                        }
-                                        StyledText {
-                                            id: cl
-                                            text: "󰅖"
-                                            color: clma.containsMouse ? Theme.base08 : Theme.inkDim
+                                            anchors.centerIn: parent
+                                            visible: !(ncard.n && ncard.n.image)
+                                            text: "󰂚"
                                             font.family: Theme.fontMono
-                                            font.pixelSize: 12
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            MouseArea {
-                                                id: clma
-                                                anchors.fill: parent
-                                                anchors.margins: -4
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: if (ncard.n)
-                                                    Notif.dismiss(ncard.n)
-                                            }
+                                            font.pixelSize: 15
+                                            color: Theme.accent
                                         }
                                     }
-                                    StyledText {
-                                        width: parent.width
-                                        visible: n && (n.body || "") !== ""
-                                        text: n && n.body ? n.body : ""
-                                        color: Theme.inkDim
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 12
-                                        textFormat: Text.MarkdownText
-                                        wrapMode: Text.WordWrap
-                                        maximumLineCount: 3
-                                        elide: Text.ElideRight
-                                    }
-                                    Row {
-                                        spacing: 6
-                                        visible: ncard.acts.length > 0
-                                        topPadding: 4
-                                        Repeater {
-                                            model: ncard.acts
-                                            delegate: StyledRect {
-                                                id: nab
-                                                required property var modelData
-                                                width: nabt.implicitWidth + 20
-                                                height: 26
-                                                radius: 9
-                                                color: nabma.containsMouse ? Theme.accent : Theme.base02
-                                                StyledText {
-                                                    id: nabt
-                                                    anchors.centerIn: parent
-                                                    text: nab.modelData.text
-                                                    color: nabma.containsMouse ? Theme.accentInk : Theme.ink
-                                                    font.family: Theme.fontSans
-                                                    font.pixelSize: 12
-                                                }
+
+                                    Column {
+                                        // Reference the card's explicit width, NOT parent (the Row):
+                                        // a Row sizes to its children, so `parent.width - N` here
+                                        // would be a circular dependency that collapses the text.
+                                        // card width − (12+12 margins + 34 icon + 10 spacing).
+                                        width: ncard.width - 68
+                                        spacing: 1
+                                        Row {
+                                            width: parent.width
+                                            spacing: 6
+                                            StyledText {
+                                                width: parent.width - tt.width - cl.width - 12
+                                                text: ncard.n ? (ncard.n.summary || ncard.n.appName || "Notification") : ""
+                                                color: Theme.ink
+                                                font.family: Theme.fontSans
+                                                font.pixelSize: 13
+                                                font.weight: Font.DemiBold
+                                                elide: Text.ElideRight
+                                            }
+                                            StyledText {
+                                                id: tt
+                                                text: ncard.modelData ? Qt.formatDateTime(new Date(ncard.modelData.time), "HH:mm") : ""
+                                                color: Theme.inkDim
+                                                font.family: Theme.fontSans
+                                                font.pixelSize: 11
+                                                anchors.verticalCenter: parent.verticalCenter
+                                            }
+                                            StyledText {
+                                                id: cl
+                                                text: "󰅖"
+                                                color: clma.containsMouse ? Theme.base08 : Theme.inkDim
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 12
+                                                anchors.verticalCenter: parent.verticalCenter
                                                 MouseArea {
-                                                    id: nabma
+                                                    id: clma
                                                     anchors.fill: parent
+                                                    anchors.margins: -4
                                                     hoverEnabled: true
                                                     cursorShape: Qt.PointingHandCursor
-                                                    onClicked: nab.modelData.invoke()
+                                                    onClicked: if (ncard.n)
+                                                        win.dismissCard(ncard.n, ncard.group)
+                                                }
+                                            }
+                                        }
+                                        StyledText {
+                                            width: parent.width
+                                            visible: ncard.n && (ncard.n.body || "") !== ""
+                                            text: ncard.n && ncard.n.body ? ncard.n.body : ""
+                                            color: Theme.inkDim
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 12
+                                            textFormat: Text.MarkdownText
+                                            wrapMode: Text.WordWrap
+                                            maximumLineCount: 3
+                                            elide: Text.ElideRight
+                                        }
+                                        Row {
+                                            spacing: 6
+                                            visible: ncard.acts.length > 0
+                                            topPadding: 4
+                                            Repeater {
+                                                model: ncard.acts
+                                                delegate: StyledRect {
+                                                    id: nab
+                                                    required property var modelData
+                                                    width: nabt.implicitWidth + 20
+                                                    height: 26
+                                                    radius: 9
+                                                    color: nabma.containsMouse ? Theme.accent : Theme.base02
+                                                    StyledText {
+                                                        id: nabt
+                                                        anchors.centerIn: parent
+                                                        text: nab.modelData.text
+                                                        color: nabma.containsMouse ? Theme.accentInk : Theme.ink
+                                                        font.family: Theme.fontSans
+                                                        font.pixelSize: 12
+                                                    }
+                                                    MouseArea {
+                                                        id: nabma
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: nab.modelData.invoke()
+                                                    }
                                                 }
                                             }
                                         }
                                     }
                                 }
+                                }
                             }
-                        }
                         }
 
                         // empty state
