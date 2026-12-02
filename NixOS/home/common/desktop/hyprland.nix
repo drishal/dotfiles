@@ -277,6 +277,17 @@ in
           rounding = 0;
           border_size = 0;
         }
+        # Firefox/Zen PiP: float, pin to every workspace, bottom-right, no focus steal.
+        {
+          name = "browser-pip";
+          match.title = "^[Pp]icture[- ]in[- ][Pp]icture$";
+          float = true;
+          pin = true;
+          size = "480 270";
+          move = [ "monitor_w - window_w - 20" "monitor_h - window_h - 20" ];
+          keep_aspect_ratio = true;
+          no_initial_focus = true;
+        }
       ];
 
       bind =
@@ -302,6 +313,8 @@ in
           (bind (combo "SHIFT + X") (mkLuaInline "hl.dsp.exit()") "Exit Hyprland")
           (bind (combo "A") (exec "emacsclient -c") "Emacs")
           (bind (combo "SHIFT + A") (exec "awui desktop") "awui desktop")
+          # Float + pin: the window follows you across workspaces; again to unpin.
+          (bind (combo "P") (mkLuaInline ''function() hl.dispatch(hl.dsp.window.float({ action = "enable" })) hl.dispatch(hl.dsp.window.pin({ action = "toggle" })) end'') "Toggle pin (PiP overlay)")
           (bind (combo "SPACE") (mkLuaInline ''hl.dsp.window.float({ action = "toggle" })'') "Toggle floating")
           (bind (combo "F") (exec "${smartFullscreen}/bin/smart-fullscreen") "Fullscreen")
           (bind (combo "SHIFT + s") (exec "${capture}/bin/capture area") "Screenshot area")
