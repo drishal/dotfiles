@@ -9,6 +9,7 @@ in =browser/omni.ja:defaults/preferences/firefox.js= (grep =zen\.=).
 | zen.view.experimental-no-window-controls | true  | false   | removes min/max/close entirely (no hover reveal)    |
 | zen.view.compact.enable-at-startup       | true  | false   | start in compact mode                               |
 | zen.view.show-newtab-button-top          | false | true    | hides the new-tab button at the top of the sidebar  |
+| zen.window-sync.sync-only-pinned-tabs | true | false | sync only pinned tabs across windows; normal tabs stay independent |
 
 =~/.config/zen/to12y6gl.Default Profile/prefs.js= is the actual record — grep
 =user_pref("zen.= there rather than trying to recall what was changed.
