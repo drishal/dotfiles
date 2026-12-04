@@ -313,8 +313,49 @@ in
           (bind (combo "SHIFT + X") (mkLuaInline "hl.dsp.exit()") "Exit Hyprland")
           (bind (combo "A") (exec "emacsclient -c") "Emacs")
           (bind (combo "SHIFT + A") (exec "awui desktop") "awui desktop")
-          # Float + pin: the window follows you across workspaces; again to unpin.
-          (bind (combo "P") (mkLuaInline ''function() hl.dispatch(hl.dsp.window.float({ action = "enable" })) hl.dispatch(hl.dsp.window.pin({ action = "toggle" })) end'') "Toggle pin (PiP overlay)")
+          # MOD+P pins to a workspace-local monitor; a callback restores that
+          # workspace after Hyprland carries a pinned window with the active view.
+          (bind (combo "P") (mkLuaInline ''
+            function()
+              local window = hl.get_active_window()
+              if not window then return end
+              if not keepPinnedWorkspace then
+                keepPinnedWorkspace = {}
+                hl.on("workspace.active", function(workspace)
+                  local current = workspace.monitor
+                  if not current then return end
+                  for _, entry in pairs(keepPinnedWorkspace) do
+                    local saved = entry.workspace.monitor
+                    if saved and saved ~= current and entry.window.pinned then
+                      hl.dispatch(hl.dsp.window.move({ workspace = entry.workspace.id, window = entry.window, follow = false }))
+                    end
+                  end
+                end)
+                local function forgetPin(window)
+                  local entry = keepPinnedWorkspace[window.address]
+                  if entry then entry.window = nil end
+                end
+                hl.on("window.pin", forgetPin)
+                hl.on("window.move_to_workspace", function(window, workspace)
+                  local entry = keepPinnedWorkspace[window.address]
+                  if entry and window.pinned then
+                    workspace.monitor:set_workspace(workspace)
+                    entry.workspace = workspace
+                  end
+                end)
+                hl.on("window.close", forgetPin)
+                hl.on("window.close", forgetPin)
+              end
+              hl.dispatch(hl.dsp.window.float({ action = "enable" }))
+              hl.dispatch(hl.dsp.window.pin({ action = "toggle" }))
+              local entry = keepPinnedWorkspace[window.address]
+              if window.pinned and window.workspace then
+                keepPinnedWorkspace[window.address] = { window = window, workspace = window.workspace }
+              elseif entry then
+                entry.window = nil
+              end
+            end
+          '') "Toggle pin (PiP overlay; keep original monitor)")
           (bind (combo "SPACE") (mkLuaInline ''hl.dsp.window.float({ action = "toggle" })'') "Toggle floating")
           (bind (combo "F") (exec "${smartFullscreen}/bin/smart-fullscreen") "Fullscreen")
           (bind (combo "SHIFT + s") (exec "${capture}/bin/capture area") "Screenshot area")
