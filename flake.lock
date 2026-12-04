@@ -2163,6 +2163,7 @@
         "tt-schemes": "tt-schemes",
         "umu": "umu",
         "vim-hx": "vim-hx",
+        "ytm-rs": "ytm-rs",
         "zen-browser": "zen-browser"
       }
     },
@@ -2671,6 +2672,26 @@
       "original": {
         "owner": "hyprwm",
         "repo": "xdg-desktop-portal-hyprland",
+        "type": "github"
+      }
+    },
+    "ytm-rs": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796256902,
+        "narHash": "sha256-Pib/zu2QO75ZJ46PKqH9sMrPjucfVkb5bqoxfMfPXj0=",
+        "owner": "grapedjuice",
+        "repo": "ytm-rs",
+        "rev": "3ecdff65489c20d8b436ddd34bef4518097c88df",
+        "type": "github"
+      },
+      "original": {
+        "owner": "grapedjuice",
+        "repo": "ytm-rs",
         "type": "github"
       }
     },

@@ -107,6 +107,11 @@
 
     betterfox.url = "github:HeitorAugustoLN/betterfox-nix";
 
+    ytm-rs = {
+      url = "github:grapedjuice/ytm-rs";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     direnv-instant.url = "github:Mic92/direnv-instant";
 
     ani-cli = {
