@@ -45,6 +45,7 @@
     emacs-overlay = {
       url = "github:nix-community/emacs-overlay/";
     };
+    neomacs.url = "github:eval-exec/neomacs";
     emacs-lsp-booster.url = "github:slotThe/emacs-lsp-booster-flake";
 
     programsdb = {
