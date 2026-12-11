@@ -8,7 +8,12 @@
   programs.fish = {
     enable = true;
     functions = {
-      fish_prompt = "";
+      fish_prompt = ''
+        # Keep TRAMP's initial prompt plain; the interactive init overrides this.
+        if test "$TERM" = dumb
+            echo '$ '
+        end
+      '';
       fish_right_prompt = "";
       # In a Tern pane, route build-like nh commands into the NH lens: turn off
       # nh's own TUI and emit nix internal-json for the plugin to render. Outside
