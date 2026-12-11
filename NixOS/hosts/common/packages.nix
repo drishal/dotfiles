@@ -435,9 +435,23 @@
     enableDefaultPackages = true;
     # fontDir.enable = true;
     packages = with pkgs; [
-      maple-mono.NF
+      # Maple Mono 8.0-beta.4 (NF, hinted) — replaces maple-mono.NF 7.9 until nixpkgs bumps.
+      # No upstream flake; direct release zip. Normal-NF and variable stay on 7.9 (different families).
+      (pkgs.stdenv.mkDerivation {
+        pname = "maple-mono-beta";
+        version = "8.0-beta.4";
+        src = pkgs.fetchzip {
+          url = "https://github.com/subframe7536/maple-font/releases/download/v8.0-beta.4/MapleMono-NF.zip";
+          hash = "sha256-/7SSt0kQpZDBgV68W8ggFd+4XLLk6pkkPwaz6Z/d2IY=";
+          stripRoot = false; # multi-root zip
+        };
+        nativeBuildInputs = [ pkgs.unzip ];
+        installPhase = ''
+          mkdir -p $out/share/fonts/truetype
+          cp *.ttf $out/share/fonts/truetype/
+        '';
+      })
       maple-mono.Normal-NF
-      maple-mono.variable
       nerd-fonts.fantasque-sans-mono
       nerd-fonts.monaspace
       nerd-fonts.noto
