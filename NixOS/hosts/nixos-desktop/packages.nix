@@ -50,7 +50,6 @@
       optimizeZen4 = true;
       useLto = true;
     })
-    teams-for-linux
     (discord.override {
       commandLineArgs = lib.concatStringsSep " " [
         "--ignore-gpu-blocklist"
