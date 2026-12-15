@@ -2023,8 +2023,7 @@ pulling in =treesit-auto= just for the mapping.
 ** emoji mode
 #+begin_src emacs-lisp
 (use-package emojify
-  :ensure t
-  :hook (after-init . global-emojify-mode))
+  :ensure t)
 #+end_src
 ** Parentheses Completion
 #+begin_src emacs-lisp
