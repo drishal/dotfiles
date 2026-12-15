@@ -30,6 +30,7 @@
     ./desktop/quickshell.nix
     ./desktop/eww.nix
     ./desktop/vesktop.nix
+    ./desktop/nixcord.nix
 
     ./browsers/betterfox.nix
     ./media/mpv.nix

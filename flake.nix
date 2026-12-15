@@ -154,6 +154,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # Nixcord: declarative Discord clients. Only the HM module's Phoenix
+    # client is used (NixOS/home/common/desktop/nixcord.nix); keeps its own pins.
+    nixcord = {
+      url = "github:4evy/nixcord";
+    };
 
     # Keeps its own nixpkgs pin: the Cachix cache is keyed to it, so following
     # this repo's nixpkgs turns every dsh derivation into a local build.
@@ -237,6 +242,7 @@
             }
             nixvim.homeModules.nixvim
             stylix.homeModules.stylix
+            inputs.nixcord.homeModules.nixcord
             inputs.tmux-which-key.homeManagerModules.default
             "${private-stuff}/hm-email.nix"
           ];
