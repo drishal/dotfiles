@@ -53,6 +53,12 @@
           command = "/run/current-system/sw/bin/nixos-rebuild";
           options = [ "NOPASSWD" ];
         }
+        # nh elevates by re-execing its own store path, so the profile symlink
+        # will not match; the store path changes on every bump.
+        {
+          command = "/nix/store/*-nh-*/bin/nh";
+          options = [ "NOPASSWD" ];
+        }
       ];
     }
   ];
