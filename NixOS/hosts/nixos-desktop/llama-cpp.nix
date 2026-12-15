@@ -7,6 +7,8 @@
   config,
   stdenv,
   runCommand,
+  fetchurl,
+  python3,
   cmake,
   ninja,
   pkg-config,
@@ -104,9 +106,27 @@ let
     rocblas
   ];
 
+  # Newer llama.cpp builds shaderc from source; pre-fetch its pinned tarballs
+  # since the sandbox blocks FetchContent. Older forks link system shaderc.
+  shadercManifest = "${src}/ggml/src/ggml-vulkan/cmake/shaderc/sources.json";
+  vendoredShaderc = builtins.pathExists shadercManifest;
+  shadercArchives = lib.mapAttrs (_: fetchurl) (lib.importJSON shadercManifest);
+  shadercSources = runCommand "ggml-vulkan-shaderc-sources" { } ''
+    unpack() {
+      mkdir -p "$2"
+      tar -xzf "$1" --strip-components=1 -C "$2"
+    }
+    unpack ${shadercArchives.shaderc} "$out"
+    unpack ${shadercArchives.glslang} "$out/third_party/glslang"
+    unpack ${shadercArchives.spirv-tools} "$out/third_party/spirv-tools"
+    unpack ${shadercArchives.spirv-headers} "$out/third_party/spirv-headers"
+  '';
+
   vulkanBuildInputs = [
     vulkan-headers
     vulkan-loader
+  ]
+  ++ optionals (!vendoredShaderc) [
     shaderc
     spirv-headers
   ];
@@ -149,6 +169,7 @@ effectiveStdenv.mkDerivation (finalAttrs: {
     pkg-config
     git
   ]
+  ++ optionals (useVulkan && vendoredShaderc) [ python3 ] # shaderc's configure
   ++ optionals useCuda [
     cudaPackages.cuda_nvcc
 
@@ -194,6 +215,9 @@ effectiveStdenv.mkDerivation (finalAttrs: {
     (cmakeBool "GGML_F16C" true)
     (cmakeBool "GGML_FMA" true)
     (cmakeBool "GGML_SSE42" true)
+  ]
+  ++ optionals (useVulkan && vendoredShaderc) [
+    (cmakeFeature "GGML_VULKAN_SHADERC_SOURCE_DIR" "${shadercSources}")
   ]
   ++ optionals useCuda [
     (
