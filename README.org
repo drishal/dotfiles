@@ -80,7 +80,7 @@ Everything is driven from =flake.nix=, which exposes two sets of outputs:
 
 Notable inputs: =nixpkgs= (unstable) + =nixpkgs-master=, =home-manager=,
 =nixvim=, =stylix=, =chaotic= (nyx), =hyprland=, =emacs-overlay=, =nix-gaming=,
-=ghostty=, =zen-browser=, =betterfox=, =dms=, =ags=, =herdr= + =sheprd=, =rex=,
+=ghostty=, =zen-browser=, =betterfox=, =dms=, =ags=, =herdr=, =rex=,
 =deepseek-harness= (dsh), and a private flake at =~/.private-stuff= for secrets/email.
 
 ** Hosts

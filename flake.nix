@@ -154,12 +154,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Sheprd (penso's herdr-gpui, renamed): GPUI client for the herdr daemon.
-    # Renders through Vulkan, so it must share the system's glibc — hence follows.
-    sheprd = {
-      url = "github:sheprd-labs/sheprd";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
 
     # Keeps its own nixpkgs pin: the Cachix cache is keyed to it, so following
     # this repo's nixpkgs turns every dsh derivation into a local build.
@@ -284,13 +278,6 @@
               nixpkgs.overlays = [
                 inputs.emacs-overlay.overlay
                 inputs.herdr.overlays.default
-                inputs.sheprd.overlays.default
-                # Upstream's Linux buildInputs miss sqlite, which sheprd-acp links.
-                (final: prev: {
-                  sheprd = prev.sheprd.overrideAttrs (old: {
-                    buildInputs = (old.buildInputs or [ ]) ++ [ final.sqlite ];
-                  });
-                })
               ];
             }
             # chaotic.nixosModules.default
