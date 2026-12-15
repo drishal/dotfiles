@@ -5,9 +5,7 @@ let
 in
 {
   # rex server install pins ExecStart to a store path that GC drops after a
-  # flake bump; the unit would listen but never start a server.
-  # Arch already has /usr/bin/rex in its package's unit.
-  xdg.configFile."systemd/user/rex.service.d/10-profile-exec.conf".enable = builtins.pathExists /etc/NIXOS;
+  # flake bump; a pathExists /etc/NIXOS guard is always false in pure eval.
 
   xdg.configFile."systemd/user/rex.service.d/10-profile-exec.conf".text = ''
     [Service]
