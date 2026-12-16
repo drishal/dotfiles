@@ -52,8 +52,21 @@ Panel {
         signal clicked
 
         implicitHeight: 50
-        radius: Theme.radiusSm
+        // M3 Expressive toggle: rounds off when on, squishes while pressed.
+        radius: on ? height / 2 : Theme.radiusSm
         color: on ? Theme.accent : Theme.card
+        scale: tileState.pressed ? 0.95 : 1
+
+        Behavior on radius {
+            Anim {
+                type: Anim.DefaultSpatial
+            }
+        }
+        Behavior on scale {
+            Anim {
+                type: Anim.FastSpatial
+            }
+        }
 
         Row {
             anchors.fill: parent
@@ -105,6 +118,8 @@ Panel {
             }
         }
         StateLayer {
+            id: tileState
+
             color: tile.on ? Theme.accentInk : Theme.ink
             onClicked: tile.clicked()
         }
