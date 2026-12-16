@@ -27,12 +27,15 @@ Panel {
 
     // Inline detail panel below the tiles ("" = collapsed), DMS-style.
     property string expandedSection: ""
+    // Per-monitor brightness list under the shared slider.
+    property bool screensOpen: false
     onShownChanged: {
         if (shown) {
             Radios.addRef();
         } else {
             Radios.removeRef();
             expandedSection = "";
+            screensOpen = false;
         }
     }
 
@@ -434,14 +437,92 @@ Panel {
                 onMoved: Audio.setVolume(value)
                 onKnobClicked: Audio.toggleMute()
             }
-            ThemedSlider {
+            // Moves every screen together; with more than one, the chevron
+            // drops down a slider per monitor.
+            Item {
                 width: parent.width
                 height: 36
                 visible: Brightness.available
-                fill: Theme.base0A
-                knob: "󰃢"
-                value: Brightness.value
-                onMoved: Brightness.set(value)
+
+                readonly property bool multi: Brightness.all.length > 1
+
+                ThemedSlider {
+                    width: parent.width - (parent.multi ? 42 : 0)
+                    height: 36
+                    fill: Theme.base0A
+                    knob: "󰃢"
+                    value: Brightness.value
+                    onMoved: Brightness.set(value)
+                }
+                RoundButton {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: parent.multi
+                    glyph: "󰅀"
+                    color: win.screensOpen ? Theme.cardHi : Theme.card
+                    rotation: win.screensOpen ? 180 : 0
+                    onClicked: win.screensOpen = !win.screensOpen
+
+                    Behavior on rotation {
+                        Anim {
+                            type: Anim.FastSpatial
+                        }
+                    }
+                }
+            }
+            Item {
+                width: parent.width
+                height: win.screensOpen ? screenList.implicitHeight : 0
+                visible: height > 0
+                clip: true
+
+                Behavior on height {
+                    Anim {
+                        type: Anim.DefaultSpatial
+                    }
+                }
+
+                Column {
+                    id: screenList
+
+                    width: parent.width
+                    spacing: 4
+                    opacity: win.screensOpen ? 1 : 0
+
+                    Behavior on opacity {
+                        Anim {
+                            type: Anim.DefaultEffects
+                        }
+                    }
+
+                    Repeater {
+                        model: Brightness.all
+
+                        delegate: Column {
+                            id: screenRow
+
+                            required property var modelData
+
+                            width: parent.width
+                            spacing: 0
+
+                            StyledText {
+                                leftPadding: 44
+                                text: screenRow.modelData.name + (screenRow.modelData.connector ? "  ·  " + screenRow.modelData.connector : "")
+                                color: Theme.inkDim
+                                font.pixelSize: 11
+                            }
+                            ThemedSlider {
+                                width: parent.width - 42
+                                height: 32
+                                fill: Theme.base0A
+                                knob: screenRow.modelData.kind === "backlight" ? "󰌢" : "󰍹"
+                                value: screenRow.modelData.value
+                                onMoved: Brightness.setOne(screenRow.modelData, value)
+                            }
+                        }
+                    }
+                }
             }
 
             // ── media player ──
