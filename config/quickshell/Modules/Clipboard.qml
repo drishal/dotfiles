@@ -35,6 +35,9 @@ Panel {
         }
     }
 
+    readonly property int rowH: 68
+    readonly property int rowGap: 8
+
     // Selected row, driven by hover and Up/Down.
     property int sel: 0
     readonly property var current: sel >= 0 && sel < Clip.filtered.length ? Clip.filtered[sel] : null
@@ -68,7 +71,16 @@ Panel {
         if (n === 0)
             return;
         win.sel = Math.max(0, Math.min(n - 1, win.sel + d));
+        // Let the view work out where to go, then glide there.
+        scrollAnim.stop();
+        const from = clipScroll.contentY;
         clipScroll.positionViewAtIndex(win.sel, ListView.Contain);
+        const to = clipScroll.contentY;
+        if (to !== from) {
+            clipScroll.contentY = from;
+            scrollAnim.to = to;
+            scrollAnim.start();
+        }
     }
 
     function copyCurrent() {
@@ -261,25 +273,138 @@ Panel {
                     id: clipScroll
 
                     anchors.fill: parent
-                    spacing: 8
+                    // The gap lives inside each slot, so a removed row's slot
+                    // can close it up along with the row.
+                    spacing: 0
                     clip: true
+
+                    Anim {
+                        id: scrollAnim
+
+                        target: clipScroll
+                        property: "contentY"
+                        type: Anim.Emphasized
+                    }
+
+                    // Removed rows close up and the ones below follow the
+                    // shrinking slot. No `y` here: ViewTransition.item is null
+                    // while a remove transition is built (Qt 6.12).
+                    remove: Transition {
+                        ParallelAnimation {
+                            Anim {
+                                property: "reveal"
+                                to: 0
+                                type: Anim.Emphasized
+                            }
+                            Anim {
+                                property: "drop"
+                                to: 0
+                                type: Anim.FastEffects
+                            }
+                        }
+                    }
+
+                    // One highlight for the selection, above the rows. Its ends
+                    // chase the selected row at different speeds, so it
+                    // stretches as it moves and settles back.
+                    StyledRect {
+                        id: highlight
+
+                        readonly property real target: clipScroll.originY + win.sel * (win.rowH + win.rowGap)
+                        property real lead: target
+                        property real trail: target
+
+                        z: 10
+                        y: Math.min(lead, trail)
+                        width: clipScroll.width - 4
+                        height: Math.abs(lead - trail) + win.rowH
+                        radius: 14
+                        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.08)
+                        border.width: 1.5
+                        border.color: Theme.accent
+                        visible: Clip.filtered.length > 0 && !card.clearing
+
+                        Behavior on lead {
+                            Anim {
+                                type: Anim.FastSpatial
+                            }
+                        }
+                        Behavior on trail {
+                            Anim {
+                                type: Anim.DefaultSpatial
+                                duration: Theme.animDurations[Anim.FastSpatial] * 1.8
+                            }
+                        }
+                    }
 
                     model: ScriptModel {
                         values: Clip.filtered
                         objectProp: "id"
                     }
 
-                    delegate: StyledRect {
-                    id: crow
+                    delegate: Item {
+                    id: cslot
                     required property var modelData
                     required property int index
+                    // Slot height (row + gap) scale; removal shrinks it to 0.
+                    property real reveal: 1
+                    // Drop-in on open: 0 above and transparent, 1 in place.
+                    property real drop: 1
                     width: clipScroll.width - 4
+                    height: (win.rowH + win.rowGap) * reveal
+                    clip: reveal < 1
+                    opacity: Math.max(0, Math.min(1, drop))
+                    transform: Translate {
+                        y: (1 - cslot.drop) * -14
+                    }
+
+                    // Rows drop in one after another as the panel opens; only
+                    // the first screenful staggers.
+                    function dropIn() {
+                        dropAnim.stop();
+                        if (cslot.index > 10) {
+                            cslot.drop = 1;
+                            return;
+                        }
+                        cslot.drop = 0;
+                        dropPause.duration = 70 + cslot.index * 35;
+                        dropAnim.start();
+                    }
+                    Connections {
+                        target: win
+                        function onShownChanged() {
+                            if (win.shown)
+                                cslot.dropIn();
+                        }
+                    }
+                    // Pooled delegates come back closed up from removal.
+                    ListView.onReused: {
+                        dropAnim.stop();
+                        cslot.reveal = 1;
+                        cslot.drop = 1;
+                    }
+                    SequentialAnimation {
+                        id: dropAnim
+                        PauseAnimation {
+                            id: dropPause
+                        }
+                        Anim {
+                            target: cslot
+                            property: "drop"
+                            to: 1
+                            type: Anim.DefaultSpatial
+                        }
+                    }
+
+                    StyledRect {
+                    id: crow
+                    readonly property var modelData: cslot.modelData
+                    readonly property int index: cslot.index
+                    width: parent.width
                     radius: 14
                     readonly property bool selected: crow.index === win.sel
                     color: (crma.containsMouse || crow.selected) ? Theme.cardHi : Theme.card
-                    border.width: crow.selected ? 1 : 0
-                    border.color: Theme.accent
-                    implicitHeight: 68
+                    implicitHeight: win.rowH
 
                     // Staggered slide-out on Wipe: rows glide off to the
                     // right + fade, delayed by position (mirrors ags
@@ -429,6 +554,7 @@ Panel {
                             onClicked: Clip.remove(crow.modelData)
                         }
                     }
+                }
                 }
                 }
 
