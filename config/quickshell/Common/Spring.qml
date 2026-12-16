@@ -9,6 +9,9 @@ Item {
 
     property real stiffness: 560
     property real damping: 37
+    // x/w may run on their own spring, e.g. bouncy across while critical down.
+    property real stiffnessX: stiffness
+    property real dampingX: damping
     property real mass: 1
     property bool instant: false
 
@@ -55,14 +58,16 @@ Item {
             let remaining = Math.min(frameTime, root.maxFrame);
             const k = root.stiffness;
             const c = root.damping;
+            const kx = root.stiffnessX;
+            const cx = root.dampingX;
             const m = Math.max(0.0001, root.mass);
 
             while (remaining > 0) {
                 const dt = Math.min(root.step, remaining);
                 remaining -= dt;
 
-                root.vx += ((root.targetX1 - root.x1) * k - root.vx * c) / m * dt;
-                root.vw += ((root.targetW - root.w) * k - root.vw * c) / m * dt;
+                root.vx += ((root.targetX1 - root.x1) * kx - root.vx * cx) / m * dt;
+                root.vw += ((root.targetW - root.w) * kx - root.vw * cx) / m * dt;
                 root.vh += ((root.targetH - root.h) * k - root.vh * c) / m * dt;
 
                 root.x1 += root.vx * dt;

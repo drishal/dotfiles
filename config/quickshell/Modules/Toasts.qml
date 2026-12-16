@@ -43,7 +43,17 @@ Item {
 
                 // Spring in on arrival.
                 opacity: 0
-                Component.onCompleted: slot.opacity = 1
+                scale: 0.85
+                transformOrigin: Item.Right
+                Component.onCompleted: {
+                    slot.opacity = 1;
+                    slot.scale = 1;
+                }
+                Behavior on scale {
+                    Anim {
+                        type: Anim.FastSpatial
+                    }
+                }
                 Behavior on opacity {
                     Anim {
                         type: Anim.DefaultEffects

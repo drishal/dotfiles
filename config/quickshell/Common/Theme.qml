@@ -91,9 +91,11 @@ Singleton {
     // exits accelerate away rather than easing out
     readonly property var curveStandardAccel: [0.30, 0.00, 1.00, 1.00, 1, 1]
     readonly property var curveEmphasizedAccel: [0.30, 0.00, 0.80, 0.15, 1, 1]
+    // pulls back below 0 before accelerating away: a wind-up for exits
+    readonly property var curveAnticipate: [0.36, 0.00, 0.66, -0.56, 1, 1]
 
-    readonly property var animDurations: [200, 400, 600, 1000, 200, 400, 600, 1000, 350, 500, 650, 150, 200, 300, 250, 250]
-    readonly property var animCurves: [curveStandard, curveStandard, curveStandard, curveStandard, curveEmphasized, curveEmphasized, curveEmphasized, curveEmphasized, curveFastSpatial, curveDefaultSpatial, curveSlowSpatial, curveFastEffects, curveDefaultEffects, curveSlowEffects, curveStandardAccel, curveEmphasizedAccel]
+    readonly property var animDurations: [200, 400, 600, 1000, 200, 400, 600, 1000, 350, 500, 650, 150, 200, 300, 250, 250, 260]
+    readonly property var animCurves: [curveStandard, curveStandard, curveStandard, curveStandard, curveEmphasized, curveEmphasized, curveEmphasized, curveEmphasized, curveFastSpatial, curveDefaultSpatial, curveSlowSpatial, curveFastEffects, curveDefaultEffects, curveSlowEffects, curveStandardAccel, curveEmphasizedAccel, curveAnticipate]
 
     // ── Stylix JSON bridge ─────────────────────────────────────────────────
     function applyJson(text) {

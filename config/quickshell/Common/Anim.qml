@@ -24,7 +24,8 @@ NumberAnimation {
         DefaultEffects,
         SlowEffects,
         StandardAccel,
-        EmphasizedAccel
+        EmphasizedAccel,
+        Anticipate
     }
 
     property int type: Anim.DefaultSpatial

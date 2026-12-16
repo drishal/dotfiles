@@ -20,6 +20,12 @@ import qs.Services
 // reason. A floating panel (attached: false) draws its own card and fades,
 // scales and slides in from `slideFrom`.
 //
+// Both kinds bounce a little. A drawer overshoots its rest size by a fixed few
+// pixels (damping is picked per open from the distance travelled, so a tall
+// dashboard wobbles no more than a small popout) and on close pinches past its
+// opener's width as it is sucked back in. A floating panel overshoots on the
+// way in and winds up slightly before leaving.
+//
 // When one panel directly replaces another (dashboard → notifications), the
 // two hand over instead of closing and reopening: the incoming surface starts
 // from the outgoing one's live rect, the outgoing one springs to the incoming
@@ -62,6 +68,10 @@ Item {
     property rect origin: Qt.rect(0, 0, 0, 0)
     readonly property alias motion: spring
 
+    // Damping ratios for the current open/close, from tune().
+    property real zetaH: 1
+    property real zetaX: 1
+
     // ── handoff between panels ─────────────────────────────────────────────
     property Item peer: null
     property bool handoffIn: false
@@ -77,9 +87,15 @@ Item {
     readonly property real _w: emerged ? width : spring.w
     readonly property real _h: emerged ? height : Math.max(0, spring.h)
     readonly property real thin: emerged ? 0 : Math.min(0.05, Math.abs(spring.vh) * 1.2e-5)
-    readonly property real surfaceX: attached ? Math.round(_x + _w * thin / 2) : 0
+    // Overshoot stays within the island's span, so a drawer flush with its end
+    // never bulges past it.
+    readonly property real minX: parent ? Theme.islandInset - x : -Infinity
+    readonly property real maxX: parent ? parent.width - Theme.islandInset - x : Infinity
+    readonly property real _l: Math.max(minX, _x + _w * thin / 2)
+    readonly property real _r: Math.min(maxX, _x + _w * (1 - thin / 2))
+    readonly property real surfaceX: attached ? Math.round(_l) : 0
     readonly property real surfaceY: 0
-    readonly property real surfaceW: attached ? Math.round(_w * (1 - thin)) : width
+    readonly property real surfaceW: attached ? Math.max(0, Math.round(_r) - Math.round(_l)) : width
     readonly property real surfaceH: attached ? Math.round(_h) : height
     readonly property real neck: emerged || !attached ? 0 : Math.min(1, Math.abs(spring.vh) / 2500)
 
@@ -106,6 +122,20 @@ Item {
             return Qt.rect(o.x - root.x, o.y - root.y, o.width, o.height);
         const w = Math.min(width, 120);
         return Qt.rect((width - w) / 2, 0, w, 0);
+    }
+
+    // Damping ratio that overshoots `travel` px by about `px`: a step response
+    // overshoots by exp(-πζ/√(1-ζ²)) of its travel, solved here for ζ.
+    function zetaFor(travel, px) {
+        const f = Math.min(0.08, px / Math.max(1, Math.abs(travel)));
+        const l = Math.log(f);
+        return -l / Math.sqrt(Math.PI * Math.PI + l * l);
+    }
+    function tune() {
+        const tx = shown ? 0 : origin.x;
+        const tw = shown ? width : origin.width;
+        zetaX = zetaFor(Math.max(Math.abs(tx - spring.x1), Math.abs(tx + tw - spring.x1 - spring.w)), shown ? 10 : 12);
+        zetaH = zetaFor(height - spring.h, 14);
     }
 
     function retarget() {
@@ -155,7 +185,7 @@ Item {
         if (!attached) {
             popAnim.stop();
             popAnim.to = shown ? 1 : 0;
-            popAnim.type = shown ? Anim.DefaultSpatial : Anim.StandardAccel;
+            popAnim.type = shown ? Anim.FastSpatial : Anim.Anticipate;
             popAnim.start();
             return;
         }
@@ -203,6 +233,7 @@ Item {
             }
         }
         emerged = false;
+        tune();
         retarget();
     }
     function finishHandoffIn() {
@@ -239,7 +270,7 @@ Item {
 
     visible: attached ? surfaceH > 0.5 : fade > 0.001
     opacity: attached ? 1 : fade
-    scale: attached ? 1 : 0.96 + 0.04 * pop
+    scale: attached ? 1 : 0.9 + 0.1 * pop
     transform: Translate {
         x: root.attached ? 0 : root.slideX
         y: root.attached ? 0 : root.slideY
@@ -248,14 +279,22 @@ Item {
     focus: shown && keyboard
     Keys.onEscapePressed: root.close()
 
-    // Opening is just under critical — fast, with no bounce worth calling one
-    // on a tall surface. Closing is critically damped and stiffer, so the
-    // drawer is sucked back in rather than lingering.
+    // Opening bounces by the few pixels tune() asked for. Closing is critically
+    // damped and stiffer downwards, so the drawer is sucked back in rather than
+    // lingering, while across it stays springy and pinches past its opener. A
+    // panel handing over borrows its peer's spring, so the two surfaces coincide.
     Spring {
         id: spring
 
-        stiffness: root.shown || root.handoffOut ? 380 : 520
-        damping: root.shown || root.handoffOut ? 34 : 46
+        readonly property bool borrow: root.handoffOut && root.peer !== null
+        readonly property real kOpenH: 420
+        readonly property real kOpenX: 520
+        readonly property real kCloseX: 900
+
+        stiffness: borrow ? root.peer.motion.stiffness : root.shown ? kOpenH : 520
+        damping: borrow ? root.peer.motion.damping : root.shown ? 2 * root.zetaH * Math.sqrt(kOpenH) : 46
+        stiffnessX: borrow ? root.peer.motion.stiffnessX : root.shown ? kOpenX : kCloseX
+        dampingX: borrow ? root.peer.motion.dampingX : 2 * root.zetaX * Math.sqrt(root.shown ? kOpenX : kCloseX)
 
         onSettledChanged: if (settled && root.shown)
             root.emerged = true
@@ -303,10 +342,11 @@ Item {
             root.retarget();
         }
     }
+    // Leaving starts slow, so the wind-up shows before the panel fades.
     Behavior on fade {
         Anim {
-            type: Anim.Emphasized
-            duration: Theme.animDurations[Anim.DefaultEffects]
+            type: root.shown ? Anim.Emphasized : Anim.StandardAccel
+            duration: Theme.animDurations[root.shown ? Anim.DefaultEffects : Anim.Anticipate]
         }
     }
 
@@ -316,7 +356,7 @@ Item {
 
         x: root.attached ? root.surfaceX : 0
         width: root.attached ? root.surfaceW : root.width
-        height: root.attached ? Math.min(root.surfaceH, root.height) : root.height
+        height: root.attached ? root.surfaceH : root.height
         clip: root.attached
 
         Item {
@@ -324,9 +364,10 @@ Item {
 
             // Mid-handoff the page rides centred in the moving surface.
             x: root.attached && root.handoff ? Math.round((clipper.width - root.width) / 2 + root.pageX) : -clipper.x
-            // Pinned to the surface's bottom edge until it has fully emerged;
-            // pages in a handoff stay put vertically and only slide across.
-            y: root.attached && !root.handoff ? Math.min(0, root.surfaceH - root.height) : 0
+            // Pinned to the surface's bottom edge until it has fully emerged,
+            // then rides half of any overshoot; pages in a handoff stay put
+            // vertically and only slide across.
+            y: root.attached && !root.handoff ? Math.min(0, root.surfaceH - root.height) + Math.max(0, root.surfaceH - root.height) / 2 : 0
             width: root.width
             height: root.height
             opacity: root.attached ? root.contentFade : 1

@@ -125,7 +125,7 @@ Panel {
 
         Behavior on height {
             Anim {
-                type: Anim.Emphasized
+                type: Anim.DefaultSpatial
             }
         }
 

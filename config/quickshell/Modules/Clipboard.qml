@@ -26,12 +26,12 @@ Panel {
 
     Behavior on width {
         Anim {
-            type: Anim.Emphasized
+            type: Anim.DefaultSpatial
         }
     }
     Behavior on height {
         Anim {
-            type: Anim.Emphasized
+            type: Anim.DefaultSpatial
         }
     }
 
