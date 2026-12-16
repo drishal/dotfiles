@@ -22,6 +22,8 @@ Singleton {
     }
 
     property bool locked: false
+    // Authenticated and playing the exit; the session is still locked.
+    property bool leaving: false
     property string buffer: ""
     property int status: LockState.Idle
     property string message: ""
@@ -37,6 +39,15 @@ Singleton {
     signal submit
 
     function lock() {
+        // A lock request mid-exit keeps the session locked.
+        if (leaving) {
+            leaveTimer.stop();
+            leaving = false;
+            buffer = "";
+            status = LockState.Idle;
+            message = "";
+            return;
+        }
         if (locked)
             return;
         if (!pamReady) {
@@ -49,10 +60,25 @@ Singleton {
         locked = true;
     }
 
+    // The surfaces play their exit before the compositor is told; nothing
+    // takes input meanwhile.
     function unlock() {
-        locked = false;
+        if (!locked || leaving)
+            return;
+        leaving = true;
         buffer = "";
         status = LockState.Idle;
+        leaveTimer.restart();
+    }
+
+    Timer {
+        id: leaveTimer
+
+        interval: 460
+        onTriggered: {
+            root.locked = false;
+            root.leaving = false;
+        }
     }
 
     FileView {

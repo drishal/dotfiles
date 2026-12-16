@@ -26,6 +26,51 @@ Item {
     // Below this the three columns stop fitting side by side.
     readonly property bool wide: width >= 1280 && height >= 760
 
+    // The veil (blur + dim) drops over the wallpaper on lock and lifts on
+    // unlock, so the desktop comes back on the same, sharp wallpaper. `lift`
+    // grows the content as it fades out.
+    property real veil: 0
+    property real lift: 0
+    readonly property bool leaving: LockState.leaving
+
+    Component.onCompleted: veilIn.start()
+    onLeavingChanged: {
+        if (leaving) {
+            veilIn.stop();
+            leave.start();
+        } else {
+            leave.stop();
+            lift = 0;
+            veil = 1;
+        }
+    }
+
+    Anim {
+        id: veilIn
+
+        target: surface
+        property: "veil"
+        to: 1
+        type: Anim.Emphasized
+    }
+    ParallelAnimation {
+        id: leave
+
+        Anim {
+            target: surface
+            property: "lift"
+            to: 1
+            type: Anim.EmphasizedAccel
+            duration: Theme.animDurations[Anim.Emphasized]
+        }
+        Anim {
+            target: surface
+            property: "veil"
+            to: 0
+            type: Anim.Emphasized
+        }
+    }
+
     // ── blurred wallpaper ──
     Image {
         id: wall
@@ -43,15 +88,15 @@ Item {
         source: wall
         visible: wall.status === Image.Ready
         blurEnabled: true
-        blur: 1
+        blur: surface.veil
         blurMax: 48
-        saturation: -0.2
+        saturation: -0.2 * surface.veil
     }
     // Sits under the wallpaper when it fails to load, over it otherwise.
     Rectangle {
         anchors.fill: parent
         color: Theme.base00
-        opacity: wall.status === Image.Ready ? 0.55 : 1
+        opacity: wall.status === Image.Ready ? 0.55 * surface.veil : 1
     }
 
     // ── columns ──
@@ -62,6 +107,8 @@ Item {
 
         anchors.fill: parent
         anchors.margins: Math.round(Math.min(72, surface.width * 0.05))
+        opacity: 1 - surface.lift
+        scale: 1 + 0.06 * surface.lift
 
         readonly property bool sides: surface.wide && surface.primary
         readonly property int gap: 28
@@ -86,12 +133,33 @@ Item {
 
             WeatherCard {
                 width: parent.width
+                opacity: riseWeather.progress
+                transform: Rise {
+                    id: riseWeather
+
+                    delay: 140
+                    distance: 36
+                }
             }
             FetchCard {
                 width: parent.width
+                opacity: riseFetch.progress
+                transform: Rise {
+                    id: riseFetch
+
+                    delay: 200
+                    distance: 36
+                }
             }
             MediaCard {
                 width: parent.width
+                opacity: riseMedia.progress
+                transform: Rise {
+                    id: riseMedia
+
+                    delay: 260
+                    distance: 36
+                }
             }
         }
 
@@ -106,10 +174,24 @@ Item {
 
             ResourcesCard {
                 width: parent.width
+                opacity: riseRes.progress
+                transform: Rise {
+                    id: riseRes
+
+                    delay: 170
+                    distance: 36
+                }
             }
             NotifDock {
                 width: parent.width
                 height: Math.max(160, parent.height - y)
+                opacity: riseNotif.progress
+                transform: Rise {
+                    id: riseNotif
+
+                    delay: 230
+                    distance: 36
+                }
             }
         }
     }
@@ -122,6 +204,7 @@ Item {
         anchors.right: parent.right
         anchors.margins: 28
         visible: !surface.wide || !surface.primary
+        opacity: 1 - surface.lift
         spacing: 18
 
         Row {
@@ -168,7 +251,7 @@ Item {
         focus: true
 
         Keys.onPressed: event => {
-            if (LockState.status === LockState.Authenticating)
+            if (LockState.status === LockState.Authenticating || LockState.leaving)
                 return;
             if (LockState.status === LockState.MaxTries)
                 return;

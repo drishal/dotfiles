@@ -60,13 +60,24 @@ Item {
         width: parent.width
         spacing: Math.round(26 * root.sizeScale)
 
+        // Everything comes in one after another, top to bottom.
         Clock {
             anchors.horizontalCenter: parent.horizontalCenter
             sizeScale: root.sizeScale
+            opacity: riseClock.progress
+            transform: Rise {
+                id: riseClock
+            }
         }
 
         StyledText {
             anchors.horizontalCenter: parent.horizontalCenter
+            opacity: riseDate.progress
+            transform: Rise {
+                id: riseDate
+
+                delay: 50
+            }
             text: Qt.formatDateTime(dateClock.date, "dddd • d MMMM").toUpperCase()
             color: Theme.base06
             font.pixelSize: Math.round(15 * root.sizeScale)
@@ -78,10 +89,22 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             implicitWidth: Math.round(132 * root.sizeScale)
             implicitHeight: Math.round(132 * root.sizeScale)
+            opacity: riseAvatar.progress
+            transform: Rise {
+                id: riseAvatar
+
+                delay: 100
+            }
         }
 
         StyledText {
             anchors.horizontalCenter: parent.horizontalCenter
+            opacity: riseName.progress
+            transform: Rise {
+                id: riseName
+
+                delay: 140
+            }
             text: Quickshell.env("USER") || "user"
             color: Theme.base07
             font.pixelSize: 17
@@ -90,6 +113,7 @@ Item {
 
         PasswordField {
             anchors.horizontalCenter: parent.horizontalCenter
+            riseDelay: 180
         }
 
         StyledText {
