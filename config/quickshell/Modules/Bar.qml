@@ -206,10 +206,10 @@ Item {
                     anchors.centerIn: parent
                     spacing: 6
 
-                    StyledText {
+                    RollingText {
                         anchors.verticalCenter: parent.verticalCenter
                         text: Qt.formatDateTime(clock.date, "MMM d   HH:mm")
-                        font.weight: Font.DemiBold
+                        weight: Font.DemiBold
                     }
                     StyledRect {
                         anchors.verticalCenter: parent.verticalCenter
