@@ -182,12 +182,8 @@ Item {
 
             // Marquee rather than a hard elide — long browser titles are all
             // suffix, so eliding at a fixed width shows nothing useful.
-            ScrollingText {
+            WindowTitle {
                 anchors.verticalCenter: parent.verticalCenter
-                leftPadding: 10
-                width: Math.min(textWidth + leftPadding, 370)
-                text: ToplevelManager.activeToplevel ? (ToplevelManager.activeToplevel.title || "") : ""
-                color: Theme.inkDim
             }
         }
 
