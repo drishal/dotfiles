@@ -553,17 +553,15 @@ Panel {
                                         Row {
                                             width: parent.width
                                             spacing: 6
-                                            StyledText {
+                                            NotificationText {
                                                 id: summaryText
                                                 width: parent.width - tt.width - cl.width - 12
-                                                text: ncard.n ? (ncard.n.summary || ncard.n.appName || "Notification").replace(/\*\*([^*]+)\*\*/g, "$1") : ""
+                                                message: ncard.n ? (ncard.n.summary || ncard.n.appName || "Notification") : ""
                                                 color: Theme.ink
                                                 font.family: Theme.fontSans
                                                 font.pixelSize: 13
                                                 font.weight: Font.DemiBold
-                                                wrapMode: Text.Wrap
                                                 maximumLineCount: ncard.expanded ? 2147483647 : 3
-                                                elide: Text.ElideRight
                                             }
                                             StyledText {
                                                 id: tt
@@ -591,18 +589,15 @@ Panel {
                                                 }
                                             }
                                         }
-                                        StyledText {
+                                        NotificationText {
                                             width: parent.width
                                             id: bodyText
                                             visible: ncard.n && (ncard.n.body || "") !== ""
-                                            text: ncard.n && ncard.n.body ? ncard.n.body : ""
+                                            message: ncard.n && ncard.n.body ? ncard.n.body : ""
                                             color: Theme.inkDim
                                             font.family: Theme.fontSans
                                             font.pixelSize: 12
-                                            textFormat: Text.MarkdownText
-                                            wrapMode: Text.Wrap
                                             maximumLineCount: ncard.expanded ? 2147483647 : 3
-                                            elide: Text.ElideRight
                                         }
                                         StyledText {
                                             visible: ncard.expanded || summaryText.truncated || bodyText.truncated

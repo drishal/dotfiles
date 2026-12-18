@@ -106,6 +106,7 @@ NixOS/
 config/                      ← XDG-style app configs (non-HM-managed / legacy)
   hyprland/, waybar/, rofi/, fish/, kitty/, ghostty/, nvim/, etc.
   quickshell/                ← QML shell: Common/ (motion + styled primitives),
+                               Common/NotificationText.qml + NotificationMarkup.js (formatted previews in popups and history)
                                Modules/ (surfaces, bar, panels, Popouts/, Lock/)
                                Modules/CalendarCard.qml and WeatherCard.qml (interactive calendar and live forecast in NotificationCenter),
                                Services/ (singletons)

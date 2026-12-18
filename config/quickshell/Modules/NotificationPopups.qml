@@ -195,22 +195,19 @@ Item {
                                 width: parent.width - (slot.n.image ? 60 : 0)
                                 spacing: 2
 
-                                StyledText {
+                                NotificationText {
                                     width: parent.width
-                                    text: slot.n.summary || ""
+                                    message: slot.n.summary || ""
                                     font.weight: Font.DemiBold
-                                    elide: Text.ElideRight
+                                    maximumLineCount: 2
                                 }
-                                StyledText {
+                                NotificationText {
                                     width: parent.width
                                     visible: (slot.n.body || "") !== ""
-                                    text: slot.n.body || ""
+                                    message: slot.n.body || ""
                                     color: Theme.inkDim
                                     font.pixelSize: 12
-                                    textFormat: Text.MarkdownText
-                                    wrapMode: Text.WordWrap
                                     maximumLineCount: 4
-                                    elide: Text.ElideRight
                                 }
                             }
                         }

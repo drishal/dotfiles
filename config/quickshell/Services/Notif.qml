@@ -82,7 +82,7 @@ Singleton {
         keepOnReload: false
         actionsSupported: true
         bodyMarkupSupported: true
-        bodyImagesSupported: true
+        bodyImagesSupported: false
         imageSupported: true
         persistenceSupported: true
 
