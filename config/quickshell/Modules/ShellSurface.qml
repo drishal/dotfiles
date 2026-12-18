@@ -148,6 +148,7 @@ PanelWindow {
         id: networkPopout
 
         name: "network"
+        keyboard: true
         anchors.top: parent.top
         anchors.topMargin: Theme.barHeight
         width: networkBody.implicitWidth

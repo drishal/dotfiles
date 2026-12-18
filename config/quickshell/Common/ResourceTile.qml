@@ -7,16 +7,20 @@ Rectangle {
     id: tile
     required property string metric
     required property bool live
+    readonly property bool download: metric === "Download"
+    readonly property bool traffic: download || metric === "Upload"
+    readonly property real rate: samples[inspecting ? sample : samples.length - 1] ?? 0
+    readonly property int unit: rate < 1024 ? 0 : rate < 1048576 ? 1 : rate < 1073741824 ? 2 : 3
     readonly property bool cpu: metric === "CPU"
     readonly property bool load: metric === "Load"
     readonly property bool ram: metric === "Memory"
     readonly property real used: ram ? Sys.memUsedGb : Sys.swapUsedGb
-    readonly property real total: ram ? Sys.memTotalGb : Sys.swapTotalGb
-    readonly property color tint: cpu ? Theme.base0C : load ? Theme.accent : ram ? Theme.base09 : Theme.base0E
-    readonly property var samples: !live ? [] : cpu ? Sys.cpuHistory : load ? Sys.loadHistory : []
+    readonly property real total: traffic ? 0 : ram ? Sys.memTotalGb : Sys.swapTotalGb
+    readonly property color tint: download ? Theme.base0C : cpu ? Theme.base0C : load ? Theme.accent : ram ? Theme.base09 : Theme.base0E
+    readonly property var samples: !live ? [] : traffic ? (download ? Net.received : Net.sent) : cpu ? Sys.cpuHistory : load ? Sys.loadHistory : []
     readonly property bool inspecting: hover.containsMouse && samples.length > 1
     readonly property int sample: Math.round(Math.max(0, Math.min(1, (hover.mouseX - 16) / Math.max(1, width - 32))) * (samples.length - 1))
-    readonly property real ceiling: cpu ? 100 : Math.max(1, Sys.cores.length, ...samples)
+    readonly property real ceiling: traffic ? Math.max(1024, ...samples) : cpu ? 100 : Math.max(1, Sys.cores.length, ...samples)
     implicitHeight: 100
     radius: 16
     gradient: Gradient {
@@ -29,7 +33,7 @@ Rectangle {
         y: 10
         spacing: 7
         StyledIcon {
-            text: tile.cpu ? "" : tile.load ? "󰄪" : tile.ram ? "" : "󰓡"
+            text: tile.traffic ? (tile.download ? "󰁅" : "󰁝") : tile.cpu ? "" : tile.load ? "󰄪" : tile.ram ? "" : "󰓡"
             color: tile.tint
             font.pixelSize: 14
         }
@@ -46,7 +50,7 @@ Rectangle {
         anchors.rightMargin: 12
         y: 11
         visible: tile.inspecting || (!tile.cpu && !tile.load && tile.total > 0)
-        text: tile.inspecting ? (tile.samples.length - 1 - tile.sample) * 3 + "s ago" : (tile.ram ? Sys.memPercent : Sys.swapPercent) + "%"
+        text: tile.inspecting ? (tile.samples.length - 1 - tile.sample) * (tile.traffic ? 1 : 3) + "s ago" : (tile.ram ? Sys.memPercent : Sys.swapPercent) + "%"
         color: tile.tint
         font.pixelSize: 11
         font.weight: Font.DemiBold
@@ -59,6 +63,8 @@ Rectangle {
         StyledText {
             id: number
             text: {
+                if (tile.traffic)
+                    return tile.samples.length ? (tile.rate / Math.pow(1024, tile.unit)).toFixed(tile.unit ? 1 : 0) : "–";
                 if (tile.cpu)
                     return (tile.inspecting ? tile.samples[tile.sample] : Sys.cpu) + "%";
                 if (tile.load)
@@ -67,11 +73,11 @@ Rectangle {
             }
             color: (tile.cpu && Sys.cpu >= 85) || (tile.ram && Sys.memPercent >= 90) ? Theme.base08 : Theme.ink
             font.weight: Font.Bold
-            font.pixelSize: 24
+            font.pixelSize: tile.traffic ? 21 : 24
         }
         StyledText {
             anchors.baseline: number.baseline
-            text: tile.cpu ? Sys.cores.length + " threads" : tile.load ? "1 min" : tile.total ? "/ " + tile.total.toFixed(0) + " GiB" : ""
+            text: tile.traffic ? ["B/s", "KiB/s", "MiB/s", "GiB/s"][tile.unit] : tile.cpu ? Sys.cores.length + " threads" : tile.load ? "1 min" : tile.total ? "/ " + tile.total.toFixed(0) + " GiB" : ""
             font.pixelSize: 11
             color: Theme.inkDim
         }
@@ -102,7 +108,7 @@ Rectangle {
 
     Canvas {
         id: graph
-        visible: tile.cpu || tile.load
+        visible: tile.cpu || tile.load || tile.traffic
         x: 12
         y: 61
         width: tile.width - 24

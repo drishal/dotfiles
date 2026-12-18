@@ -152,7 +152,7 @@ Panel {
         property string section
         readonly property bool open: win.expandedSection === section
 
-        height: open ? 248 : 0
+        height: open ? wifi.height + 8 : 0
         clip: true
         visible: height > 0
 
@@ -163,8 +163,9 @@ Panel {
         }
 
         WifiDetail {
+            id: wifi
             width: parent.width
-            height: 240
+            height: wireless ? 240 : implicitHeight
             opacity: detail.open ? 1 : 0
             live: detail.open
 

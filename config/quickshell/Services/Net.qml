@@ -25,16 +25,97 @@ Singleton {
     property string ssid: ""
     // [{ ssid, signal, secured, saved, active }] — active first, then strongest
     property var networks: []
+    readonly property bool busy: conn.running
     property bool scanning: false
     property string busySsid: ""
     property string error: ""
 
     property int refs: 0
+    property string iface: ""
+    property bool wired: false
+    property string address: ""
+    property string gateway: ""
+    property int speed: 0
+    property var received: []
+    property var sent: []
+    property var previous: null
+    readonly property bool monitoring: refs > 0 && iface !== ""
+    readonly property bool canScan: refs > 0 && wifiPresent && wifiEnabled
+    onCanScanChanged: {
+        if (canScan)
+            scan(true);
+        else if (!wifiEnabled || !wifiPresent)
+            networks = [];
+    }
+    onIfaceChanged: resetTraffic()
+    onMonitoringChanged: resetTraffic()
+
+    function resetTraffic() {
+        previous = null;
+        received = [];
+        sent = [];
+        address = "";
+        gateway = "";
+        speed = 0;
+        if (monitoring) {
+            counters.reload();
+            readDetails();
+        }
+    }
+
+    function readDetails() {
+        if (!monitoring || details.running)
+            return;
+        details.device = iface;
+        details.command = ["bash", "-c", 'nmcli -t -f IP4.ADDRESS,IP4.GATEWAY device show "$1"; cat "/sys/class/net/$1/speed" 2>/dev/null', "net", iface];
+        details.running = true;
+    }
+
+    Process {
+        id: details
+        property string device
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!root.monitoring || root.iface !== details.device)
+                    return;
+                root.address = this.text.match(/^IP4\.ADDRESS\[1\]:([^/\n]+)/m)?.[1] ?? "";
+                root.gateway = this.text.match(/^IP4\.GATEWAY:([^\n]+)/m)?.[1] ?? "";
+                root.speed = Number(this.text.match(/^(\d+)$/m)?.[1]) || 0;
+            }
+        }
+    }
+
+    Timer {
+        interval: 1000
+        running: root.monitoring
+        repeat: true
+        onTriggered: counters.reload()
+    }
+    FileView {
+        id: counters
+        path: "/proc/net/dev"
+        onLoaded: {
+            if (!root.monitoring)
+                return;
+            const line = counters.text().split("\n").find(l => l.trim().startsWith(root.iface + ":"));
+            if (!line)
+                return;
+            const fields = line.slice(line.lastIndexOf(":") + 1).trim().split(/\s+/);
+            const now = { time: Date.now(), rx: Number(fields[0]), tx: Number(fields[8]) };
+            const prev = root.previous;
+            root.previous = now;
+            if (!prev || now.time <= prev.time)
+                return;
+            const elapsed = (now.time - prev.time) / 1000;
+            root.received = root.received.slice(-29).concat(Math.max(0, now.rx - prev.rx) / elapsed);
+            root.sent = root.sent.slice(-29).concat(Math.max(0, now.tx - prev.tx) / elapsed);
+        }
+    }
 
     function addRef() {
         refs += 1;
         if (refs === 1)
-            scan(true);
+            refresh();
     }
 
     function removeRef() {
@@ -65,35 +146,39 @@ Singleton {
     }
 
     function scan(rescan) {
-        if (list.running)
+        if (!canScan || list.running)
             return;
         scanning = true;
         list.command = ["bash", "-c", (rescan ? "nmcli device wifi rescan 2>/dev/null; " : "") + "nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID device wifi list 2>/dev/null; echo '---'; nmcli -t -f TYPE,NAME connection show 2>/dev/null"];
         list.running = true;
     }
 
-    function connect(ssid, password) {
+    function connect(ssid, password, saved = false) {
         error = "";
         busySsid = ssid;
-        conn.command = password ? ["nmcli", "device", "wifi", "connect", ssid, "password", password] : ["nmcli", "connection", "up", "id", ssid];
+        conn.command = saved ? ["nmcli", "connection", "up", "id", ssid]
+            : ["nmcli", "device", "wifi", "connect", ssid].concat(password ? ["password", password] : []);
         conn.running = true;
     }
 
     function disconnect(ssid) {
+        error = "";
         busySsid = ssid;
         conn.command = ["nmcli", "connection", "down", "id", ssid];
         conn.running = true;
     }
 
     function forget(ssid) {
+        error = "";
         busySsid = ssid;
         conn.command = ["nmcli", "connection", "delete", "id", ssid];
         conn.running = true;
     }
 
     function toggleWifi() {
-        Quickshell.execDetached(["nmcli", "radio", "wifi", wifiEnabled ? "off" : "on"]);
-        Qt.callLater(() => root.refresh());
+        error = "";
+        conn.command = ["nmcli", "radio", "wifi", wifiEnabled ? "off" : "on"];
+        conn.running = true;
     }
 
     function signalIcon(strength) {
@@ -119,7 +204,7 @@ Singleton {
     // Rescan while a panel is open; nmcli caches results, so this is cheap.
     Timer {
         interval: 15000
-        running: root.refs > 0
+        running: root.canScan
         repeat: true
         onTriggered: root.scan(true)
     }
@@ -148,6 +233,9 @@ Singleton {
                         wifi = { ssid: f[2], iface: f[3] };
                 }
 
+                root.wired = !!eth;
+                root.iface = eth?.iface || wifi?.iface || "";
+                root.readDetails();
                 root.wifiEnabled = wifiEnabled;
                 root.wifiPresent = hasWifi;
                 root.ssid = wifi ? (wifi.ssid || "") : "";
@@ -157,12 +245,12 @@ Singleton {
                     root.label = eth.iface || "Wired";
                     root.active = true;
                 } else if (wifi) {
-                    root.icon = ""; // wifi
+                    root.icon = "󰤨";
                     root.label = wifi.ssid || "Wi-Fi";
                     root.active = true;
                 } else {
                     root.icon = wifiEnabled ? "󰤭" : "󰖪";
-                    root.label = wifiEnabled ? "Disconnected" : "Off";
+                    root.label = !hasWifi || wifiEnabled ? "Disconnected" : "Off";
                     root.active = false;
                 }
             }
@@ -175,14 +263,14 @@ Singleton {
             onStreamFinished: {
                 const parts = this.text.split("\n---\n");
 
-                const saved = {};
+                const saved = Object.create(null);
                 for (const line of (parts[1] || "").split("\n")) {
                     const f = root.splitFields(line);
                     if (f[0] === "802-11-wireless" && f[1])
                         saved[f[1]] = true;
                 }
 
-                const seen = {};
+                const seen = Object.create(null);
                 const out = [];
                 for (const line of (parts[0] || "").split("\n")) {
                     const f = root.splitFields(line);
@@ -203,7 +291,7 @@ Singleton {
                 }
                 out.sort((a, b) => (b.active - a.active) || (b.signal - a.signal));
 
-                root.networks = out;
+                root.networks = root.wifiEnabled && root.wifiPresent ? out : [];
                 root.scanning = false;
             }
         }
@@ -218,6 +306,7 @@ Singleton {
             }
         }
         onExited: {
+            conn.command = [];
             root.busySsid = "";
             root.refresh();
             root.scan();

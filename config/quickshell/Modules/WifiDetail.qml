@@ -5,24 +5,47 @@ import Quickshell
 import qs.Common
 import qs.Services
 
-// Expandable wifi panel for the dashboard's Network tile (DMS control-center
-// pattern: the tile's chevron reveals an inline detail view instead of a
-// separate window). Scan list + connect/disconnect/forget, all via Net/nmcli.
-
 StyledRect {
     id: root
-
-    property bool live: false // panel expanded — only then do we scan
-    property string pendingSsid: "" // ssid whose password prompt is open
-
-    radius: Theme.radiusSm
-    color: Theme.card
-    border.width: 1
-    border.color: Theme.base02
+    property bool live: false
+    property bool compact: true
+    property bool held: false
+    property bool details: false
+    property string pending: ""
+    property bool forgetting: false
+    readonly property bool wireless: Net.wifiPresent && Net.wifiEnabled
+    readonly property bool graphs: Net.active && (!compact || !wireless)
+    readonly property color tone: Net.active ? Theme.base0C : Theme.base09
+    readonly property string link: !Net.wired || !Net.speed ? "" : Net.speed >= 1000 ? (Net.speed / 1000) + " Gbps" : Net.speed + " Mbps"
+    implicitHeight: 24 + header.height + 10 + (graphs ? 110 : 0) + radio.height
+        + (wireless ? 10 + Math.min(212, Math.max(58, networks.implicitHeight)) : 0)
+        + (error.visible ? error.height + 10 : 0)
+    radius: 18
+    color: compact ? Theme.card : "transparent"
     clip: true
 
-    // Only scan while the panel is expanded, and start after the slide so the
-    // nmcli round-trip can't land mid-animation.
+    function cancel() {
+        password.clear();
+        pending = "";
+        forgetting = false;
+    }
+    function prompt(name, forget) {
+        cancel();
+        forgetting = forget;
+        pending = name;
+        if (!forget)
+            password.forceActiveFocus();
+    }
+    function submit() {
+        if (!pending || Net.busy || (!forgetting && !password.text))
+            return;
+        if (forgetting)
+            Net.forget(pending);
+        else
+            Net.connect(pending, password.text);
+        cancel();
+    }
+    onWirelessChanged: if (!wireless) cancel()
     onLiveChanged: {
         if (live) {
             refTimer.start();
@@ -32,12 +55,12 @@ StyledRect {
                 held = false;
                 Net.removeRef();
             }
-            pendingSsid = "";
+            details = false;
+            cancel();
+            scroll.contentY = 0;
         }
     }
-    property bool held: false
     Component.onDestruction: if (held) Net.removeRef()
-
     Timer {
         id: refTimer
         interval: 240
@@ -47,279 +70,330 @@ StyledRect {
         }
     }
 
-    function activate(n) {
-        if (n.active)
-            Net.disconnect(n.ssid);
-        else if (n.saved || !n.secured)
-            Net.connect(n.ssid, "");
-        else
-            root.pendingSsid = root.pendingSsid === n.ssid ? "" : n.ssid;
-    }
-
     component IconButton: StyledRect {
         id: btn
         property string glyph
         property bool spinning: false
         signal clicked
-        width: 26
-        height: 26
-        radius: 999
-        color: ma.containsMouse ? Theme.cardHi : "transparent"
-        StyledText {
-            id: gt
-            anchors.centerIn: parent
+        width: 32
+        height: 32
+        radius: 16
+        color: Qt.alpha(Theme.ink, 0.065)
+        StyledIcon {
+            anchors.verticalCenter: parent.verticalCenter
+            inkCentered: true
+            visible: !btn.spinning
             text: btn.glyph
-            font.family: Theme.fontMono
-            font.pixelSize: 14
-            color: ma.containsMouse ? Theme.accent : Theme.inkDim
-            RotationAnimator on rotation {
-                running: btn.spinning
-                loops: Animation.Infinite
-                from: 0
-                to: 360
-                duration: 1000
-            }
+            color: Theme.ink
         }
-        MouseArea {
-            id: ma
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: btn.clicked()
+        LoadingIndicator {
+            anchors.centerIn: parent
+            width: 16
+            height: 16
+            running: root.live && btn.spinning
         }
+        StateLayer { disabled: btn.spinning; onClicked: btn.clicked() }
     }
 
-    Column {
+    Item {
         id: body
         anchors.fill: parent
-        anchors.margins: 10
-        spacing: 6
+        anchors.margins: 12
 
-        Item {
+        Rectangle {
+            id: header
             width: parent.width
-            height: 26
-            StyledText {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Wi-Fi"
-                color: Theme.ink
-                font.family: Theme.fontSans
-                font.pixelSize: 12
-                font.weight: Font.DemiBold
+            height: root.compact && root.wireless ? 54 : 64
+            radius: 17
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: Qt.tint(Theme.card, Qt.alpha(root.tone, 0.16)) }
+                GradientStop { position: 1; color: Qt.tint(Theme.card, Qt.alpha(root.tone, 0.04)) }
             }
-            Row {
-                anchors.right: parent.right
+            StyledRect {
+                x: 11
+                anchors.verticalCenter: parent.verticalCenter
+                width: 36
+                height: 36
+                radius: 13
+                color: root.tone
+                StyledIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    inkCentered: true
+                    text: Net.icon
+                    font.pixelSize: 18
+                    color: Theme.base00
+                }
+            }
+            Column {
+                x: 58
+                width: parent.width - 132
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
-                IconButton {
-                    glyph: "󰑐"
-                    spinning: Net.scanning
-                    visible: Net.wifiEnabled
-                    onClicked: Net.scan(true)
-                }
-                IconButton {
-                    glyph: Net.wifiEnabled ? "󰤨" : "󰤭"
-                    onClicked: Net.toggleWifi()
-                }
-                IconButton {
-                    glyph: "󰒓"
-                    onClicked: Quickshell.execDetached(["nm-connection-editor"])
-                }
-            }
-        }
-
-        // ── radio off ──
-        Item {
-            width: parent.width
-            height: body.height - 26 - body.spacing
-            visible: !Net.wifiEnabled
-            Column {
-                anchors.centerIn: parent
-                spacing: 6
                 StyledText {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "󰖪"
-                    font.family: Theme.fontMono
-                    font.pixelSize: 26
-                    color: Theme.inkDim
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: !Net.active ? "Disconnected" : root.details ? "IPv4   " + (Net.address || "Unavailable") : Net.wired ? "Ethernet" : Net.label
+                    font.pixelSize: root.details ? 13 : 16
+                    font.weight: Font.Bold
                 }
                 StyledText {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: Net.wifiPresent ? "Wi-Fi is off" : "No Wi-Fi adapter"
-                    color: Theme.inkDim
-                    font.family: Theme.fontSans
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: !Net.active ? "No active connection" : root.details ? "Gateway   " + (Net.gateway || "Unavailable")
+                        : ["Connected", Net.iface, root.link].filter(Boolean).join("  ·  ")
                     font.pixelSize: 11
+                    color: root.tone
+                }
+            }
+            StyledIcon {
+                x: parent.width - 65
+                anchors.verticalCenter: parent.verticalCenter
+                visible: Net.active
+                text: "󰋽"
+                color: root.details ? root.tone : Theme.inkDim
+            }
+            StateLayer {
+                anchors.rightMargin: 46
+                disabled: !Net.active
+                onClicked: root.details = !root.details
+            }
+            IconButton {
+                anchors.right: parent.right
+                anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                glyph: "󰒓"
+                onClicked: Quickshell.execDetached(["nm-connection-editor"])
+            }
+        }
+
+        Row {
+            id: charts
+            y: header.height + 10
+            width: parent.width
+            height: 100
+            visible: root.graphs
+            spacing: 8
+            Repeater {
+                model: ["Download", "Upload"]
+                delegate: ResourceTile {
+                    required property string modelData
+                    metric: modelData
+                    width: (charts.width - charts.spacing) / 2
+                    live: root.live && root.graphs
                 }
             }
         }
 
-        // ── network list ──
-        Flickable {
+        Item {
+            id: radio
+            y: root.graphs ? charts.y + charts.height + 10 : header.height + 10
             width: parent.width
-            height: body.height - 26 - body.spacing - (errText.visible ? errText.height + body.spacing : 0)
-            visible: Net.wifiEnabled
-            contentHeight: listCol.height
+            height: 32
+            StyledText {
+                x: 4
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Wi-Fi"
+                font.pixelSize: 14
+                font.weight: Font.DemiBold
+            }
+            StyledText {
+                x: 51
+                anchors.verticalCenter: parent.verticalCenter
+                text: !Net.wifiPresent ? "No adapter detected" : !Net.wifiEnabled ? "Off"
+                    : Net.scanning ? "Scanning…" : Net.networks.length + " nearby"
+                font.pixelSize: 12
+                color: Theme.inkDim
+            }
+            IconButton {
+                anchors.right: toggle.left
+                anchors.rightMargin: 10
+                visible: root.wireless
+                spinning: Net.scanning
+                glyph: "󰑐"
+                onClicked: Net.scan(true)
+            }
+            StyledRect {
+                id: toggle
+                anchors.right: parent.right
+                anchors.rightMargin: 3
+                anchors.verticalCenter: parent.verticalCenter
+                visible: Net.wifiPresent
+                width: 42
+                height: 24
+                radius: 12
+                color: Net.wifiEnabled ? Theme.accent : Theme.base02
+                StyledRect {
+                    x: Net.wifiEnabled ? 21 : 3
+                    y: 3
+                    width: 18
+                    height: 18
+                    radius: 9
+                    color: Net.wifiEnabled ? Theme.accentInk : Theme.ink
+                    Behavior on x { Anim { type: Anim.FastSpatial } }
+                }
+                StateLayer { disabled: Net.busy; onClicked: Net.toggleWifi() }
+            }
+        }
+
+        StyledText {
+            id: error
+            anchors.bottom: parent.bottom
+            width: parent.width
+            visible: Net.error !== ""
+            text: Net.error
+            color: Theme.base08
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
+            elide: Text.ElideRight
+            font.pixelSize: 11
+        }
+
+        Flickable {
+            id: scroll
+            y: radio.y + radio.height + 10
+            width: parent.width
+            height: Math.max(0, parent.height - y - (error.visible ? error.height + 10 : 0))
+            visible: root.wireless && !root.pending
+            contentHeight: networks.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
-
+            StyledText {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 14
+                visible: !Net.networks.length
+                text: Net.scanning ? "Looking for networks…" : "No networks found"
+                color: Theme.inkDim
+            }
             Column {
-                id: listCol
-                width: parent.width
-                spacing: 3
-
-                StyledText {
-                    visible: Net.networks.length === 0
-                    text: Net.scanning ? "Scanning…" : "No networks found"
-                    color: Theme.inkDim
-                    font.family: Theme.fontSans
-                    font.pixelSize: 11
-                    topPadding: 8
-                }
-
+                id: networks
+                width: scroll.width
+                spacing: 4
                 Repeater {
                     model: Net.networks
-                    delegate: Column {
+                    delegate: StyledRect {
+                        id: entry
                         required property var modelData
-                        width: listCol.width
-                        spacing: 3
-
-                        StyledRect {
-                            width: parent.width
-                            height: 34
-                            radius: 10
-                            color: modelData.active ? Theme.accent : (nma.containsMouse ? Theme.cardHi : "transparent")
-
-                            Row {
-                                anchors.fill: parent
-                                anchors.leftMargin: 8
-                                anchors.rightMargin: 8
-                                spacing: 8
-                                StyledText {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 18
-                                    text: Net.signalIcon(modelData.signal)
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 14
-                                    color: modelData.active ? Theme.accentInk : Theme.ink
-                                }
-                                StyledText {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width - 18 - 8 * 3 - actions.width
-                                    text: modelData.ssid
-                                    elide: Text.ElideRight
-                                    color: modelData.active ? Theme.accentInk : Theme.ink
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 12
-                                    font.weight: modelData.active ? Font.DemiBold : Font.Normal
-                                }
-                                Row {
-                                    id: actions
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 4
-                                    StyledText {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        visible: modelData.secured
-                                        text: "󰌾"
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 12
-                                        color: modelData.active ? Theme.accentInk : Theme.inkDim
-                                    }
-                                    StyledText {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        visible: Net.busySsid === modelData.ssid
-                                        text: "󰔟"
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 12
-                                        color: modelData.active ? Theme.accentInk : Theme.inkDim
-                                    }
-                                    IconButton {
-                                        visible: modelData.saved
-                                        glyph: "󰆴"
-                                        onClicked: Net.forget(modelData.ssid)
-                                    }
-                                }
+                        readonly property var n: modelData
+                        readonly property color ink: n.active ? Theme.base0C : Theme.accent
+                        width: networks.width
+                        height: 50
+                        radius: 14
+                        color: Qt.alpha(ink, n.active ? 0.14 : 0.045)
+                        StyledIcon {
+                            x: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: Net.signalIcon(entry.n.signal)
+                            color: entry.ink
+                            font.pixelSize: 17
+                        }
+                        Column {
+                            x: 42
+                            width: parent.width - 136
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 2
+                            StyledText {
+                                width: parent.width
+                                elide: Text.ElideRight
+                                text: entry.n.ssid
+                                font.weight: Font.DemiBold
                             }
-
-                            MouseArea {
-                                id: nma
-                                anchors.fill: parent
-                                anchors.rightMargin: actions.width + 8
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.activate(modelData)
+                            StyledText {
+                                text: (entry.n.active ? "Connected  ·  " : entry.n.saved ? "Saved  ·  " : "")
+                                    + (entry.n.secured ? "Secured" : "Open")
+                                color: entry.n.active ? entry.ink : Theme.inkDim
+                                font.pixelSize: 11
                             }
                         }
-
-                        // ── inline password prompt ──
-                        Row {
-                            width: parent.width
-                            height: visible ? 30 : 0
-                            visible: root.pendingSsid === modelData.ssid
-                            spacing: 6
-
-                            StyledRect {
-                                width: parent.width - 62
-                                height: 30
-                                radius: 8
-                                color: Theme.base00
-                                border.width: 1
-                                border.color: pw.activeFocus ? Theme.accent : Theme.base02
-                                TextField {
-                                    id: pw
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 8
-                                    anchors.rightMargin: 8
-                                    background: null
-                                    echoMode: TextInput.Password
-                                    placeholderText: "Password"
-                                    placeholderTextColor: Theme.inkDim
-                                    color: Theme.ink
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 12
-                                    verticalAlignment: TextInput.AlignVCenter
-                                    onVisibleChanged: if (visible) forceActiveFocus()
-                                    onAccepted: {
-                                        Net.connect(modelData.ssid, text);
-                                        text = "";
-                                        root.pendingSsid = "";
-                                    }
-                                }
+                        StyledText {
+                            anchors.right: parent.right
+                            anchors.rightMargin: entry.n.saved ? 52 : 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: entry.n.signal + "%"
+                            color: entry.ink
+                            visible: Net.busySsid !== entry.n.ssid
+                            font.pixelSize: 12
+                        }
+                        LoadingIndicator {
+                            x: parent.width - 78
+                            anchors.verticalCenter: parent.verticalCenter
+                            running: root.live && Net.busySsid === entry.n.ssid
+                        }
+                        StateLayer {
+                            anchors.rightMargin: entry.n.saved ? 46 : 0
+                            disabled: Net.busy
+                            onClicked: {
+                                const n = entry.n;
+                                if (n.active)
+                                    Net.disconnect(n.ssid);
+                                else if (n.saved || !n.secured)
+                                    Net.connect(n.ssid, "", n.saved);
+                                else
+                                    root.prompt(n.ssid, false);
                             }
-                            StyledRect {
-                                width: 56
-                                height: 30
-                                radius: 8
-                                color: cma.containsMouse ? Theme.accent : Theme.cardHi
-                                StyledText {
-                                    anchors.centerIn: parent
-                                    text: "Connect"
-                                    color: cma.containsMouse ? Theme.accentInk : Theme.ink
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 10
-                                }
-                                MouseArea {
-                                    id: cma
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: pw.accepted()
-                                }
-                            }
+                        }
+                        IconButton {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 9
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: entry.n.saved
+                            enabled: !Net.busy
+                            glyph: "󰆴"
+                            onClicked: root.prompt(entry.n.ssid, true)
                         }
                     }
                 }
             }
         }
 
-        StyledText {
-            id: errText
+        Column {
+            y: scroll.y
             width: parent.width
-            visible: Net.error !== ""
-            text: Net.error
-            color: Theme.base08
-            font.family: Theme.fontSans
-            font.pixelSize: 10
-            elide: Text.ElideRight
+            visible: !!root.pending
+            spacing: 6
+            StyledText {
+                width: parent.width
+                elide: Text.ElideRight
+                text: (root.forgetting ? "Forget " : "Join ") + root.pending + (root.forgetting ? "?" : "")
+                font.weight: Font.DemiBold
+            }
+            Row {
+                spacing: 6
+                IconButton { glyph: "󰅖"; onClicked: root.cancel() }
+                TextField {
+                    id: password
+                    width: body.width - 124
+                    height: 32
+                    visible: !root.forgetting
+                    echoMode: TextInput.Password
+                    placeholderText: "Password"
+                    placeholderTextColor: Theme.inkDim
+                    color: Theme.ink
+                    font.family: Theme.fontSans
+                    font.pixelSize: 13
+                    background: StyledRect {
+                        color: Theme.base00
+                        radius: 10
+                        border.color: password.activeFocus ? Theme.accent : Theme.base02
+                    }
+                    onAccepted: root.submit()
+                    Keys.onEscapePressed: root.cancel()
+                }
+                StyledRect {
+                    width: 80
+                    height: 32
+                    radius: 16
+                    color: root.forgetting ? Theme.base08 : Theme.accent
+                    StyledText {
+                        anchors.centerIn: parent
+                        text: root.forgetting ? "Forget" : "Connect"
+                        color: Theme.base00
+                        font.weight: Font.DemiBold
+                    }
+                    StateLayer { onClicked: root.submit() }
+                }
+            }
         }
     }
 }
