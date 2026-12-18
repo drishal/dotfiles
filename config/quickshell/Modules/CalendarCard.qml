@@ -7,6 +7,7 @@ Rectangle {
     required property date now
     required property bool active
     readonly property date today: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12)
+    property var hoveredDate: null
     property var picked: null
     readonly property date selected: picked ?? today
     readonly property int distance: Math.round((selected - today) / 86400000)
@@ -22,6 +23,7 @@ Rectangle {
 
     function choose(date) {
         const delta = (date.getFullYear() - selected.getFullYear()) * 12 + date.getMonth() - selected.getMonth();
+        hoveredDate = null;
         picked = date.getTime() === today.getTime() ? null : date;
         if (delta) {
             slide.from = Math.sign(delta) * 28;
@@ -194,6 +196,8 @@ Rectangle {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
+                        onEntered: cal.hoveredDate = cell.date
+                        onExited: cal.hoveredDate = null
                         onClicked: cal.choose(cell.date)
                     }
                 }

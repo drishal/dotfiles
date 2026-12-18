@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 pragma Singleton
 
 // Weather via Open-Meteo (mirrors ags lib/weather.ts). curl the forecast every
-// 15 min; expose current conditions + a 5-hour strip. Icons are Nerd Font
+// 15 min; expose current conditions and seven days of hourly data. Icons are Nerd Font
 // glyphs (Maple Mono NF). Location: Ahmedabad, Gujarat.
 
 import QtQuick
@@ -18,7 +18,15 @@ Singleton {
 
     property string status: "loading" // "loading" | "ready" | "error"
     property var current: null
-    property var hourly: []
+    property var days: []
+    property var upcoming: []
+    property bool stale: false
+    readonly property bool refreshing: proc.running
+
+    function dayIndex(date) {
+        const key = Qt.formatDate(date, "yyyy-MM-dd");
+        return Math.max(0, days.findIndex(d => d.key === key));
+    }
 
     readonly property var wmoDay: ({
             "0": {
@@ -284,19 +292,45 @@ Singleton {
         id: proc
         command: {
             const cur = ["temperature_2m", "apparent_temperature", "relative_humidity_2m", "weathercode", "windspeed_10m", "winddirection_10m", "precipitation", "is_day", "uv_index", "cloud_cover"].join(",");
-            const hr = ["temperature_2m", "weathercode", "precipitation_probability", "is_day"].join(",");
-            const url = "https://api.open-meteo.com/v1/forecast" + "?latitude=" + root.lat + "&longitude=" + root.lon + "&current=" + cur + "&hourly=" + hr + "&daily=temperature_2m_max,temperature_2m_min&forecast_days=2&timezone=auto";
-            return ["bash", "-c", "curl -s '" + url + "'"];
+            const hr = ["temperature_2m", "weathercode", "precipitation_probability", "is_day", "windspeed_10m", "winddirection_10m", "uv_index", "apparent_temperature", "relative_humidity_2m", "precipitation"].join(",");
+            const url = "https://api.open-meteo.com/v1/forecast" + "?latitude=" + root.lat + "&longitude=" + root.lon + "&current=" + cur + "&hourly=" + hr + "&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,weathercode,precipitation_probability_max,precipitation_sum,windspeed_10m_max,uv_index_max&forecast_days=7&timezone=auto";
+            return ["curl", "-fsS", "--max-time", "15", url];
         }
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    if (!this.text) {
-                        root.status = "error";
-                        return;
-                    }
                     const j = JSON.parse(this.text);
-                    const c = j.current;
+                    const c = j.current, h = j.hourly, d = j.daily;
+                    const hours = h.time.map((time, i) => ({
+                        time, isDay: h.is_day[i] === 1,
+                        temp: Math.round(h.temperature_2m[i]),
+                        feelsLike: Math.round(h.apparent_temperature[i]),
+                        weatherCode: h.weathercode[i],
+                        precipProb: h.precipitation_probability[i] ?? 0,
+                        precipitation: h.precipitation[i],
+                        humidity: h.relative_humidity_2m[i],
+                        windSpeed: Math.round(h.windspeed_10m[i]),
+                        windDir: h.winddirection_10m[i],
+                        uvIndex: h.uv_index[i] ?? 0
+                    }));
+                    const days = d.time.map((key, i) => ({
+                        key, date: new Date(key + "T12:00:00"),
+                        high: Math.round(d.temperature_2m_max[i]),
+                        low: Math.round(d.temperature_2m_min[i]),
+                        sunrise: d.sunrise[i].slice(11),
+                        sunset: d.sunset[i].slice(11),
+                        weatherCode: d.weathercode[i],
+                        rain: d.precipitation_probability_max[i] ?? 0,
+                        total: d.precipitation_sum[i],
+                        wind: Math.round(d.windspeed_10m_max[i]),
+                        uv: d.uv_index_max[i] ?? 0,
+                        hours: hours.filter(hour => hour.time.startsWith(key))
+                    }));
+                    const start = h.time.findIndex(t => t.startsWith(c.time.slice(0, 13)));
+                    if (start < 0 || days.length !== 7 || days.some(day => day.hours.length !== 24))
+                        throw new Error("Incomplete Ahmedabad forecast");
+                    root.days = days;
+                    root.upcoming = hours.slice(start, start + 24);
                     root.current = {
                         temp: Math.round(c.temperature_2m),
                         high: Math.round(j.daily.temperature_2m_max[0]),
@@ -311,22 +345,12 @@ Singleton {
                         uvIndex: c.uv_index || 0,
                         cloudCover: c.cloud_cover
                     };
-                    const nowIso = c.time.slice(0, 13);
-                    let startIdx = j.hourly.time.findIndex(t => t.startsWith(nowIso));
-                    const safeStart = Math.max(0, startIdx) + 1;
-                    const out = [];
-                    for (let i = safeStart; i < safeStart + 5 && i < j.hourly.time.length; i++)
-                        out.push({
-                            time: j.hourly.time[i],
-                            isDay: j.hourly.is_day[i] === 1,
-                            temp: Math.round(j.hourly.temperature_2m[i]),
-                            weatherCode: j.hourly.weathercode[i],
-                            precipProb: (j.hourly.precipitation_probability || [])[i] || 0
-                        });
-                    root.hourly = out;
+                    root.stale = false;
                     root.status = "ready";
                 } catch (e) {
-                    root.status = "error";
+                    root.stale = !!root.current;
+                    if (!root.current)
+                        root.status = "error";
                 }
             }
         }

@@ -762,25 +762,39 @@ Panel {
                 width: parent.width - 420 - 1
                 height: parent.height
 
-                Column {
+                Item {
                     id: rightCol
                     anchors.fill: parent
                     anchors.leftMargin: 16
                     anchors.rightMargin: 4
-                    spacing: 12
+                    clip: true
+
+                    Spring {
+                        id: expansion
+                        targetX1: forecast.expanded ? 100 : 0
+                        stiffness: 400
+                        damping: 40
+                    }
 
                     CalendarCard {
+                        id: calendar
                         width: parent.width
-                        height: rightCol.height - rightCol.spacing - forecast.height
+                        height: parent.height - 242
                         now: clock.date
                         active: win.shown
+                        enabled: !forecast.expanded
+                        opacity: Math.max(0, 1 - forecast.progress * 2)
+                        y: -40 * forecast.progress
                     }
 
                     WeatherCard {
                         id: forecast
                         width: parent.width
-                        height: 230
+                        anchors.bottom: parent.bottom
+                        height: 230 + (parent.height - 230) * progress
                         active: win.shown
+                        progress: expansion.x1 / 100
+                        preview: Weather.dayIndex(calendar.hoveredDate ?? calendar.selected)
                     }
                 }
             }

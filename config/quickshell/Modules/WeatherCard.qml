@@ -6,7 +6,25 @@ import qs.Services
 Rectangle {
     id: card
     required property bool active
-    readonly property var current: Weather.current
+    required property real progress
+    required property int preview
+    property bool expanded: false
+    property int chosen: 0
+    readonly property int dayIndex: expanded ? chosen : preview
+    readonly property var forecast: Weather.days[dayIndex]
+    readonly property var current: dayIndex ? forecast?.hours[12] : Weather.current
+    readonly property string heading: dayIndex && forecast ? Qt.formatDate(forecast.date, "ddd d MMM") + " · Noon" : Weather.locationName
+    readonly property bool dusk: !dayIndex && !!forecast && Weather.upcoming[0]?.time.slice(11, 13) === forecast.sunset.slice(0, 2)
+    clip: true
+    onActiveChanged: if (!active) expanded = false
+
+    function expand() {
+        chosen = preview;
+        if (details.item)
+            details.item.reset();
+        expanded = true;
+    }
+
     readonly property bool ready: Weather.status === "ready" && !!current
     readonly property int code: current?.weatherCode ?? 0
     readonly property bool day: current?.isDay ?? true
@@ -15,7 +33,7 @@ Rectangle {
     readonly property color tint: !day ? Theme.base0E : wet || code >= 3 ? Theme.accent : Theme.base0A
     radius: 18
     gradient: Gradient {
-        GradientStop { position: 0; color: Qt.tint(Theme.card, Qt.alpha(card.tint, 0.15)) }
+        GradientStop { position: 0; color: Qt.tint(Theme.card, Qt.alpha(card.dusk ? Theme.base09 : card.tint, 0.15 + card.progress * 0.11)) }
         GradientStop { position: 0.72; color: Qt.tint(Theme.card, Qt.alpha(Theme.accent, 0.055)) }
         GradientStop { position: 1; color: Theme.card }
     }
@@ -33,10 +51,10 @@ Rectangle {
 
         StyledText {
             id: city
-            x: 16
+            x: 16 + 28 * card.progress
             y: 11
             width: parent.width - 138
-            text: Weather.locationName
+            text: card.heading + (Weather.stale ? " · offline" : "")
             elide: Text.ElideRight
             font.pixelSize: 12
             font.weight: Font.DemiBold
@@ -45,15 +63,15 @@ Rectangle {
         StyledText {
             id: temp
             x: 14
-            y: 25
+            y: 25 + 6 * card.progress
             text: (card.current?.temp ?? "") + "°"
-            font.pixelSize: 42
+            font.pixelSize: 42 + 6 * card.progress
             font.weight: Font.Bold
         }
         Column {
             x: temp.x + temp.width + 10
-            y: 34
-            width: sky.x - x + 4
+            y: 34 + 9 * card.progress
+            width: sky.x - x + 22
             spacing: 2
             StyledText {
                 width: parent.width
@@ -71,9 +89,10 @@ Rectangle {
         Canvas {
             id: sky
             anchors.right: parent.right
-            anchors.rightMargin: 8
-            width: 106
-            height: 82
+            anchors.rightMargin: 8 + card.progress * 13
+            width: Math.round(106 + card.progress * 19)
+            height: Math.round(82 + card.progress * 15)
+            y: 6 * card.progress
             property real phase: 0
             FrameAnimation {
                 running: card.active && card.visible && card.ready
@@ -85,6 +104,7 @@ Rectangle {
             onPaint: {
                 const c = getContext("2d");
                 c.reset();
+                c.scale(width / 106, height / 82);
                 function disk(x, y, r, color) {
                     c.fillStyle = color;
                     c.beginPath();
@@ -92,6 +112,24 @@ Rectangle {
                     c.fill();
                 }
                 const t = phase;
+                if (card.day && card.code < 2) {
+                    for (let i = 0; i < 5; i++) {
+                        const rise = (t * 0.08 + i / 5) % 1;
+                        disk(14 + i * 19 + 3 * Math.sin(i + t), 75 - rise * 66, 1.2, Qt.alpha(Theme.base0A, Math.sin(rise * Math.PI) * 0.65));
+                    }
+                }
+                if (card.dusk) {
+                    const glow = c.createLinearGradient(0, 10, 0, 80);
+                    glow.addColorStop(0, Qt.alpha(Theme.base0E, 0.12));
+                    glow.addColorStop(1, Qt.alpha(Theme.base09, 0.45));
+                    disk(55, 41, 38, glow);
+                }
+                if (card.code >= 95 && t % 7 < 0.35)
+                    disk(54, 40, 38, Qt.alpha(Theme.base0A, 0.15 * Math.sin(Math.PI * (t % 7) / 0.35)));
+                if (!card.day && card.code < 3 && t % 11 < 1) {
+                    const f = t % 11;
+                    disk(10 + 80 * f, 3 + 28 * f, 1.5, Qt.alpha(Theme.ink, Math.sin(f * Math.PI)));
+                }
                 const cloudy = card.code > 0;
                 const x = cloudy ? 65 : 55;
                 const y = (cloudy ? 31 : 40) + 1.6 * Math.sin(t * 1.4);
@@ -130,6 +168,12 @@ Rectangle {
                     const dx = 5 * Math.sin(t * 0.8);
                     const h = card.code < 3 ? 55 : 43;
                     const cloud = Theme.ink;
+                    if (card.code >= 3) {
+                        const drift = 7 * Math.sin(t * 0.45);
+                        disk(65 + drift, 28, 14, Theme.inkDim);
+                        disk(78 + drift, 33, 9, Theme.inkDim);
+                        c.fillRect(65 + drift, 32, 13, 10);
+                    }
                     disk(30 + dx, h, 11, cloud);
                     disk(48 + dx, h - 7, 18, cloud);
                     disk(66 + dx, h - 1, 12, cloud);
@@ -142,11 +186,22 @@ Rectangle {
                             if (card.snow)
                                 disk(28 + i * 9 + Math.sin(t + i) * 3, 57 + drop * 21, 2, cloud);
                             else {
-                                c.fillStyle = Theme.accent;
-                                c.fillRect(30 + i * 9 - drop * 3, 56 + drop * 19, 2, 6);
+                                if (drop > 0.8) {
+                                    const splash = (drop - 0.8) * 5;
+                                    for (const side of [-1, 1])
+                                        disk(25 + i * 9 + side * splash * 4, 78 - Math.sin(splash * Math.PI) * 3, 1, Theme.accent);
+                                    continue;
+                                }
+                                c.beginPath();
+                                c.strokeStyle = Theme.accent;
+                                c.lineWidth = 2;
+                                c.moveTo(30 + i * 9 - drop * 3, 56 + drop * 19);
+                                c.lineTo(28 + i * 9 - drop * 3, 62 + drop * 19);
+                                c.stroke();
                             }
                         }
                     } else if (card.code >= 45) {
+                        c.fillStyle = Qt.alpha(cloud, 0.45);
                         c.fillRect(21 - dx, 60, 56, 2);
                         c.fillRect(32 + dx, 67, 48, 2);
                     }
@@ -155,27 +210,29 @@ Rectangle {
         }
         StyledText {
             x: 16
-            y: 76
-            text: "↑ " + (card.current?.high ?? "") + "°    ↓ " + (card.current?.low ?? "") + "°"
+            y: 76 + 16 * card.progress
+            text: "↑ " + (card.forecast?.high ?? "") + "°    ↓ " + (card.forecast?.low ?? "") + "°"
             color: Theme.inkDim
             font.pixelSize: 12
         }
         StyledText {
             anchors.right: parent.right
             anchors.rightMargin: 16
-            y: 76
-            text: (card.current?.precipitation ?? 0) + " mm rain"
+            y: 76 + 16 * card.progress
+            text: (card.current?.precipitation ?? 0) + " mm rain" + (card.progress < 0.1 ? "   ↗" : "")
             color: Theme.inkDim
             font.pixelSize: 12
         }
 
         Item {
             id: chart
+            opacity: Math.max(0, 1 - card.progress * 3)
+            visible: opacity > 0
             x: 10
             y: 100
             width: parent.width - 20
             height: parent.height - y - 36
-            readonly property var hours: Weather.hourly
+            readonly property var hours: card.dayIndex ? card.forecast?.hours.slice(13, 18) ?? [] : Weather.upcoming.slice(1, 6)
             readonly property real step: width / Math.max(1, hours.length)
             readonly property var points: {
                 const temps = hours.map(h => h.temp);
@@ -267,6 +324,8 @@ Rectangle {
         }
 
         Row {
+            opacity: chart.opacity
+            visible: opacity > 0
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 7
             anchors.horizontalCenter: parent.horizontalCenter
@@ -285,6 +344,63 @@ Rectangle {
                         text: parent.modelData
                         font.pixelSize: 11
                         font.weight: Font.DemiBold
+                    }
+                }
+            }
+        }
+
+        Loader {
+            id: details
+            active: card.expanded || card.progress > 0.6
+            x: 12
+            y: 122
+            width: parent.width - 24
+            height: parent.height - y
+            sourceComponent: ForecastDetails {
+                dayIndex: card.dayIndex
+                current: card.current
+            }
+            opacity: Math.max(0, (card.progress - 0.6) / 0.4)
+            visible: opacity > 0
+            enabled: card.expanded
+        }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        enabled: !card.expanded
+        cursorShape: Qt.PointingHandCursor
+        onClicked: card.ready ? card.expand() : Weather.fetchNow()
+    }
+    Row {
+        x: 7
+        y: 4
+        spacing: card.width - 74
+        visible: card.expanded
+        Repeater {
+            model: ["‹", "↻"]
+            delegate: StyledRect {
+                id: button
+                required property int index
+                required property string modelData
+                width: 30
+                height: 30
+                radius: 15
+                color: Qt.alpha(Theme.ink, 0.08)
+                StyledText {
+                    anchors.centerIn: parent
+                    anchors.verticalCenterOffset: button.index ? 0 : -2
+                    text: button.modelData
+                    font.pixelSize: button.index ? 17 : 23
+                    color: Theme.ink
+                    opacity: button.index && Weather.refreshing ? 0.45 : 1
+                }
+                StateLayer {
+                    onClicked: {
+                        if (button.index)
+                            Weather.fetchNow();
+                        else
+                            card.expanded = false;
                     }
                 }
             }
