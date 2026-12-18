@@ -240,8 +240,8 @@ StyledRect {
             id: error
             anchors.bottom: parent.bottom
             width: parent.width
-            visible: Net.error !== ""
-            text: Net.error
+            visible: text !== ""
+            text: Net.statusError || Net.error || Net.scanError
             color: Theme.base08
             wrapMode: Text.Wrap
             maximumLineCount: 2
@@ -263,7 +263,7 @@ StyledRect {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: 14
                 visible: !Net.networks.length
-                text: Net.scanning ? "Looking for networks…" : "No networks found"
+                text: Net.scanning ? "Looking for networks…" : Net.scanError ? "Scan failed" : "No networks found"
                 color: Theme.inkDim
             }
             Column {

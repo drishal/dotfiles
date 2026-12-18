@@ -29,6 +29,8 @@ Singleton {
     property bool scanning: false
     property string busySsid: ""
     property string error: ""
+    property string scanError: ""
+    property string statusError: ""
 
     property int refs: 0
     property string iface: ""
@@ -44,8 +46,10 @@ Singleton {
     onCanScanChanged: {
         if (canScan)
             scan(true);
-        else if (!wifiEnabled || !wifiPresent)
+        else if (!wifiEnabled || !wifiPresent) {
             networks = [];
+            scanError = "";
+        }
     }
     onIfaceChanged: resetTraffic()
     onMonitoringChanged: resetTraffic()
@@ -149,7 +153,7 @@ Singleton {
         if (!canScan || list.running)
             return;
         scanning = true;
-        list.command = ["bash", "-c", (rescan ? "nmcli device wifi rescan 2>/dev/null; " : "") + "nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID device wifi list 2>/dev/null; echo '---'; nmcli -t -f TYPE,NAME connection show 2>/dev/null"];
+        list.command = ["bash", "-c", 'export LC_ALL=C.UTF-8; nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID device wifi list --rescan "$1" || exit 1; echo "---"; nmcli -t -f TYPE,NAME connection show', "wifi", rescan ? "yes" : "no"];
         list.running = true;
     }
 
@@ -211,10 +215,15 @@ Singleton {
 
     Process {
         id: proc
-        command: ["bash", "-c", "dev=$(nmcli -t -f TYPE,STATE,CONNECTION,DEVICE device 2>/dev/null); wifi=$(nmcli -t radio wifi 2>/dev/null); printf '%s\\n---\\n%s' \"$dev\" \"$wifi\""]
+        command: ["bash", "-c", 'export LC_ALL=C.UTF-8; nmcli -t -f TYPE,STATE,CONNECTION,DEVICE device || exit 1; echo "---"; nmcli -t radio wifi']
+        stderr: StdioCollector {
+            onStreamFinished: root.statusError = this.text.trim().replace(/^Error:\s*/, "")
+        }
         stdout: StdioCollector {
             onStreamFinished: {
-                const parts = this.text.split("\n---\n");
+                const parts = this.text.split(/^---$/m);
+                if (parts.length !== 2 || !parts[1].trim())
+                    return;
                 const dev = (parts[0] || "").split("\n");
                 const wifiEnabled = (parts[1] || "").trim() === "enabled";
 
@@ -259,9 +268,15 @@ Singleton {
 
     Process {
         id: list
+        stderr: StdioCollector {
+            onStreamFinished: root.scanError = root.canScan ? this.text.trim().replace(/^Error:\s*/, "") : ""
+        }
         stdout: StdioCollector {
             onStreamFinished: {
-                const parts = this.text.split("\n---\n");
+                root.scanning = false;
+                const parts = this.text.split(/^---$/m);
+                if (parts.length !== 2 || !root.canScan)
+                    return;
 
                 const saved = Object.create(null);
                 for (const line of (parts[1] || "").split("\n")) {
@@ -291,8 +306,7 @@ Singleton {
                 }
                 out.sort((a, b) => (b.active - a.active) || (b.signal - a.signal));
 
-                root.networks = root.wifiEnabled && root.wifiPresent ? out : [];
-                root.scanning = false;
+                root.networks = out;
             }
         }
     }
