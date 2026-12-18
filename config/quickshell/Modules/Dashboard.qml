@@ -23,6 +23,9 @@ Panel {
     keyboard: true
     slideFrom: Qt.TopEdge
 
+    readonly property int iconCenter: 29
+    readonly property int labelInset: iconCenter + 28
+
     width: 420
     height: card.implicitHeight
 
@@ -74,7 +77,7 @@ Panel {
 
         Row {
             anchors.fill: parent
-            anchors.leftMargin: 11
+            anchors.leftMargin: win.iconCenter - 18
             anchors.rightMargin: 11
             spacing: 0
 
@@ -182,7 +185,7 @@ Panel {
         signal knobClicked
         from: 0
         to: 1
-        leftPadding: 48
+        leftPadding: win.labelInset
         rightPadding: 49
         background: StyledRect {
             radius: height / 2
@@ -223,7 +226,7 @@ Panel {
             Behavior on height { Anim { type: Anim.FastSpatial } }
         }
         StyledRect {
-            x: 3
+            x: win.iconCenter - width / 2
             width: s.height - 6
             height: width
             radius: width / 2
@@ -292,6 +295,7 @@ Panel {
                 Row {
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
+                    anchors.leftMargin: win.iconCenter - 19
                     spacing: 9
                     height: 38
 
@@ -546,7 +550,7 @@ Panel {
                             spacing: 0
 
                             StyledText {
-                                leftPadding: 44
+                                leftPadding: win.labelInset
                                 text: screenRow.modelData.name + (screenRow.modelData.connector ? "  ·  " + screenRow.modelData.connector : "")
                                 color: Theme.inkDim
                                 font.pixelSize: 11
