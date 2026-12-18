@@ -86,7 +86,12 @@ Item {
     readonly property real _x: emerged ? 0 : spring.x1
     readonly property real _w: emerged ? width : spring.w
     readonly property real _h: emerged ? height : Math.max(0, spring.h)
-    readonly property real thin: emerged ? 0 : Math.min(0.05, Math.abs(spring.vh) * 1.2e-5)
+    // Round the leading edge and hold the sides in until the drawer unfurls.
+    readonly property bool opening: shown && attached && !emerged && !handoff
+    readonly property real growth: !opening ? 1 : Math.max(0, Math.min(1,
+        width > origin.width + 1 ? (_w - origin.width) / (width - origin.width) : reveal))
+    readonly property real bloom: 4 * growth * (1 - growth)
+    readonly property real thin: emerged ? 0 : Math.min(0.05, Math.abs(spring.vh) * 1.2e-5) + 0.12 * bloom
     // Overshoot stays within the island's span, so a drawer flush with its end
     // never bulges past it.
     readonly property real minX: parent ? Theme.islandInset - x : -Infinity
@@ -97,14 +102,20 @@ Item {
     readonly property real surfaceY: 0
     readonly property real surfaceW: attached ? Math.max(0, Math.round(_r) - Math.round(_l)) : width
     readonly property real surfaceH: attached ? Math.round(_h) : height
-    readonly property real neck: emerged || !attached ? 0 : Math.min(1, Math.abs(spring.vh) / 2500)
+    readonly property real neck: emerged || !attached ? 0 : Math.min(1, Math.abs(spring.vh) / 2500) + bloom
+    readonly property real surfaceRadius: radius + 20 * bloom
 
     readonly property real reveal: attached ? (height > 0 ? _h / height : 0) : Math.max(0, pop)
-    // The body waits until the surface has most of its size, so text does not
-    // appear crammed into a sliver mid-expansion.
-    // Pages overlap mid-handoff, so the outgoing one is gone a third of the way in and the
-    // incoming one waits a beat — a muddy double exposure otherwise.
-    readonly property real contentFade: handoffIn ? Math.max(0, Math.min(1, (page - 0.15) / 0.5)) : handoffOut ? Math.max(0, 1 - page / 0.35) : emerged ? 1 : Math.max(0, Math.min(1, (reveal - 0.35) / 0.45))
+    readonly property real appear: Math.max(0, Math.min(1, (growth - 0.32) / 0.63))
+    readonly property real contentFade: {
+        if (handoffIn)
+            return Math.max(0, Math.min(1, (page - 0.15) / 0.5));
+        if (handoffOut)
+            return Math.max(0, 1 - page / 0.35);
+        if (shown)
+            return appear * appear * (3 - 2 * appear);
+        return Math.max(0, Math.min(1, (reveal - 0.35) / 0.45));
+    }
 
     readonly property real slideX: slideFrom === Qt.LeftEdge ? -(1 - pop) * slideDistance : slideFrom === Qt.RightEdge ? (1 - pop) * slideDistance : 0
     readonly property real slideY: slideFrom === Qt.TopEdge ? -(1 - pop) * slideDistance : slideFrom === Qt.BottomEdge ? (1 - pop) * slideDistance : 0
@@ -246,14 +257,10 @@ Item {
         Popups.register(screenName, name, root)
     Component.onDestruction: if (name)
         Popups.unregister(screenName, name, root)
-    // A live body may resize while opening. Fall out of the transition at its
-    // new resting geometry rather than restarting or interrupting a handoff.
+    // Preserve velocity when live content changes size during an entrance.
     function adoptSize() {
-        if (!attached || !shown || handoffIn)
-            return;
-        if (!emerged)
-            spring.settle();
-        emerged = true;
+        if (attached && shown && !emerged)
+            retarget();
     }
     onWidthChanged: adoptSize()
     onHeightChanged: adoptSize()
@@ -287,8 +294,8 @@ Item {
         id: spring
 
         readonly property bool borrow: root.handoffOut && root.peer !== null
-        readonly property real kOpenH: 420
-        readonly property real kOpenX: 520
+        readonly property real kOpenH: root.handoffIn ? 420 : 270
+        readonly property real kOpenX: root.handoffIn ? 520 : 315
         readonly property real kCloseX: 900
 
         stiffness: borrow ? root.peer.motion.stiffness : root.shown ? kOpenH : 520
@@ -356,7 +363,9 @@ Item {
 
         x: root.attached ? root.surfaceX : 0
         width: root.attached ? root.surfaceW : root.width
-        height: root.attached ? root.surfaceH : root.height
+        // Hold content above the curved edge while the drawer is narrow.
+        readonly property real inset: root.opening ? Math.round(root.surfaceRadius * 0.42 * root.bloom) : 0
+        height: root.attached ? Math.max(0, root.surfaceH - inset) : root.height
         clip: root.attached
 
         Item {
@@ -364,10 +373,15 @@ Item {
 
             // Mid-handoff the page rides centred in the moving surface.
             x: root.attached && root.handoff ? Math.round((clipper.width - root.width) / 2 + root.pageX) : -clipper.x
-            // Pinned to the surface's bottom edge until it has fully emerged,
-            // then rides half of any overshoot; pages in a handoff stay put
-            // vertically and only slide across.
-            y: root.attached && !root.handoff ? Math.min(0, root.surfaceH - root.height) + Math.max(0, root.surfaceH - root.height) / 2 : 0
+            // Reveal from the top on entry. On exit the body follows the retreating edge.
+            y: {
+                if (!root.attached || root.handoff)
+                    return 0;
+                const delta = root.surfaceH - root.height;
+                if (delta >= 0)
+                    return root.opening ? Math.min(7, delta / 2) : delta / 2;
+                return root.opening ? Math.round(Math.max(delta, -root.slideDistance * (1 - root.growth))) : delta;
+            }
             width: root.width
             height: root.height
             opacity: root.attached ? root.contentFade : 1

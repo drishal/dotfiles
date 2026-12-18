@@ -82,7 +82,7 @@ Item {
             sy: modelData.y + modelData.surfaceY
             sw: modelData.surfaceW
             sh: modelData.visible ? modelData.surfaceH : 0
-            br: modelData.radius
+            br: modelData.surfaceRadius ?? modelData.radius
             fl: Math.min(Theme.filletRadius * (1 + 1.2 * (modelData.neck ?? 0)), Math.max(0, root.gapL(modelData) - root.ir))
             fr: Math.min(Theme.filletRadius * (1 + 1.2 * (modelData.neck ?? 0)), Math.max(0, root.gapR(modelData) - root.ir))
         }
