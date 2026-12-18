@@ -39,7 +39,8 @@ Panel {
         NowPlaying {
             width: parent.width
             visible: !!player
-            player: drawer.visible ? Players.active : null
+            // Keep the opening height stable so Panel.adoptSize() does not skip the spring.
+            player: Players.active
             live: drawer.shown && !!player
             onRaised: drawer.close()
         }
