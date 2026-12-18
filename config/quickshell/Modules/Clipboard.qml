@@ -5,10 +5,7 @@ import Quickshell
 import qs.Common
 import qs.Services
 
-// cliphist clipboard history, top-right. Search field, numbered rows with
-// image thumbnails / text preview, per-row delete, wipe-all. The expand button
-// (or Tab) grows the panel leftwards into a preview pane that shows the full
-// text / full-size image of the selected row; hover or Up/Down picks the row.
+import "../Common/ClipHighlight.js" as Highlight
 
 Panel {
     id: win
@@ -17,12 +14,14 @@ Panel {
     keyboard: true
     slideFrom: Qt.TopEdge
 
-    readonly property int listWidth: 560
+    property string actionHint: ""
+    readonly property bool gallery: Clip.category === "Images"
+    readonly property int listWidth: Math.min(560, maxWidth)
     readonly property int maxWidth: win.parent ? win.parent.width - Theme.islandInset * 2 : 1200
     readonly property int maxHeight: win.parent ? win.parent.height - Theme.barHeight - 24 : 800
 
     width: Clip.expanded ? Math.min(1240, maxWidth) : listWidth
-    height: Clip.expanded ? Math.min(780, maxHeight) : 640
+    height: Clip.expanded ? Math.min(780, maxHeight) : Math.min(652, maxHeight)
 
     Behavior on width {
         Anim {
@@ -44,7 +43,11 @@ Panel {
     readonly property string currentId: current ? current.id : ""
 
     // Debounced so sweeping the mouse over the list does not decode every row.
-    onCurrentIdChanged: selTimer.restart()
+    onCurrentIdChanged: {
+        if (Clip.detail?.id !== currentId)
+            Clip.clearDetail();
+        selTimer.restart();
+    }
     Timer {
         id: selTimer
         interval: 90
@@ -61,9 +64,21 @@ Panel {
             else
                 Clip.clearDetail();
         }
-        function onQueryChanged() {
-            win.sel = 0;
+        function onQueryChanged() { win.resetSelection(); }
+        function onCategoryChanged() { win.resetSelection(); }
+        function onFilteredChanged() {
+            win.sel = Math.min(win.sel, Math.max(0, Clip.filtered.length - 1));
         }
+    }
+
+    function resetSelection() {
+        win.actionHint = "";
+        win.sel = 0;
+        scrollAnim.stop();
+        Qt.callLater(() => {
+            clipScroll.positionViewAtBeginning();
+            grid.positionViewAtBeginning();
+        });
     }
 
     function move(d) {
@@ -71,6 +86,10 @@ Panel {
         if (n === 0)
             return;
         win.sel = Math.max(0, Math.min(n - 1, win.sel + d));
+        if (win.gallery) {
+            grid.positionViewAtIndex(win.sel, GridView.Contain);
+            return;
+        }
         // Let the view work out where to go, then glide there.
         scrollAnim.stop();
         const from = clipScroll.contentY;
@@ -83,35 +102,43 @@ Panel {
         }
     }
 
-    function copyCurrent() {
+    function copyCurrent(plain = false) {
         if (!win.current)
             return;
-        Clip.copy(win.current);
+        Clip.act(plain && !win.current.isImage ? "plain" : "copy", win.current);
         Popups.close("clipboard", win.screenName);
     }
 
     onShownChanged: {
         if (shown) {
+            Clip.category = "All";
             Clip.query = "";
+            resetSelection();
+            selTimer.restart();
             search.text = "";
             win.sel = 0;
             Clip.refresh();
             search.forceActiveFocus();
         } else {
+            confirm.stop();
             wipeTimer.stop();
             card.clearing = false;
             Clip.clearDetail();
         }
     }
 
+    function tint(entry) {
+        return ({"Images": Theme.base0E, "Links": Theme.accent, "Files": Theme.base0A,
+            "Code": Theme.base0C, "Colors": Theme.base09, "Text": Theme.base0B})[entry.category];
+    }
 
     Item {
         id: card
         anchors.fill: parent
 
-        // Drives the staggered row slide-out; the timer waits for the last row
-        // to finish before actually wiping the history.
+        // Finish the visible slide-out before clearing history.
         property bool clearing: false
+        Timer { id: confirm; interval: 3200 }
         Timer {
             id: wipeTimer
             onTriggered: {
@@ -144,8 +171,8 @@ Panel {
                 }
                 StyledText {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - 34 - 40 * 3
-                    text: "Clipboard History (" + Clip.count + ")"
+                    width: parent.width - 34 * 4
+                    text: "Clipboard   ·   " + Clip.filtered.length
                     color: Theme.ink
                     font.family: Theme.fontSans
                     font.pixelSize: 17
@@ -194,8 +221,13 @@ Panel {
                         onClicked: {
                             if (card.clearing || Clip.count === 0)
                                 return;
+                            if (!confirm.running) {
+                                confirm.start();
+                                return;
+                            }
+                            confirm.stop();
                             card.clearing = true;
-                            wipeTimer.interval = (Clip.filtered.length - 1) * 50 + Theme.animDurations[Anim.EmphasizedAccel] + 80;
+                            wipeTimer.interval = Math.min(8, Clip.filtered.length) * 50 + Theme.animDurations[Anim.EmphasizedAccel] + 80;
                             wipeTimer.restart();
                         }
                     }
@@ -252,11 +284,68 @@ Panel {
                         background: null
                         onTextChanged: Clip.query = text
                         Keys.onEscapePressed: win.close()
-                        Keys.onDownPressed: win.move(1)
-                        Keys.onUpPressed: win.move(-1)
-                        Keys.onReturnPressed: win.copyCurrent()
-                        Keys.onEnterPressed: win.copyCurrent()
+                        Keys.onDownPressed: win.move(win.gallery ? 3 : 1)
+                        Keys.onUpPressed: win.move(win.gallery ? -3 : -1)
+                        Keys.priority: Keys.BeforeItem
+                        Keys.onLeftPressed: event => {
+                            if (win.gallery && !search.text) win.move(-1);
+                            else event.accepted = false;
+                        }
+                        Keys.onRightPressed: event => {
+                            if (win.gallery && !search.text) win.move(1);
+                            else event.accepted = false;
+                        }
+                        Keys.onPressed: event => {
+                            if (!(event.modifiers & Qt.ControlModifier))
+                                return;
+                            if (event.key === Qt.Key_P && win.current)
+                                Clip.pin(win.current);
+                            else if (event.key >= Qt.Key_1 && event.key <= Qt.Key_8)
+                                Clip.category = Clip.categories[event.key - Qt.Key_1];
+                            else
+                                return;
+                            event.accepted = true;
+                        }
+                        Keys.onReturnPressed: event => win.copyCurrent(!!(event.modifiers & Qt.ShiftModifier))
+                        Keys.onEnterPressed: event => win.copyCurrent(!!(event.modifiers & Qt.ShiftModifier))
                         Keys.onTabPressed: Clip.expanded = !Clip.expanded
+                    }
+                }
+            }
+
+            StyledRect {
+                id: filters
+                width: parent.width
+                height: 34
+                radius: 17
+                color: Theme.card
+                readonly property real step: (width - 6) / Clip.categories.length
+                StyledRect {
+                    y: 3
+                    x: 3 + filters.step * Clip.categories.indexOf(Clip.category)
+                    width: filters.step
+                    height: 28
+                    radius: 14
+                    color: Theme.accent
+                    Behavior on x { Anim { type: Anim.DefaultSpatial } }
+                }
+                Repeater {
+                    model: Clip.categories
+                    delegate: Item {
+                        id: tab
+                        required property string modelData
+                        required property int index
+                        x: 3 + index * filters.step
+                        width: filters.step
+                        height: 34
+                        StyledText {
+                            anchors.centerIn: parent
+                            text: tab.modelData
+                            color: Clip.category === tab.modelData ? Theme.accentInk : Theme.inkDim
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+                        StateLayer { radius: 16; onClicked: Clip.category = tab.modelData }
                     }
                 }
             }
@@ -267,10 +356,11 @@ Panel {
             // whole clipboard. This keeps only the visible rows alive.
             Item {
                 width: parent.width
-                height: parent.height - 44 - 34 - 24 - 24
+                height: parent.height - 44 - 34 - filters.height - footer.height - 4 * listCol.spacing
 
                 FadeListView {
                     id: clipScroll
+                    visible: !win.gallery
 
                     anchors.fill: parent
                     // The gap lives inside each slot, so a removed row's slot
@@ -332,236 +422,260 @@ Panel {
                         Behavior on trail {
                             Anim {
                                 type: Anim.DefaultSpatial
-                                duration: Theme.animDurations[Anim.FastSpatial] * 1.8
                             }
                         }
                     }
 
                     model: ScriptModel {
-                        values: Clip.filtered
+                        values: win.gallery ? [] : Clip.filtered
                         objectProp: "id"
                     }
 
                     delegate: Item {
-                    id: cslot
-                    required property var modelData
-                    required property int index
-                    // Slot height (row + gap) scale; removal shrinks it to 0.
-                    property real reveal: 1
-                    // Drop-in on open: 0 above and transparent, 1 in place.
-                    property real drop: 1
-                    width: clipScroll.width - 4
-                    height: (win.rowH + win.rowGap) * reveal
-                    clip: reveal < 1
-                    opacity: Math.max(0, Math.min(1, drop))
-                    transform: Translate {
-                        y: (1 - cslot.drop) * -14
-                    }
+                        id: cslot
+                        required property var modelData
+                        required property int index
+                        // Slot height (row + gap) scale; removal shrinks it to 0.
+                        property real reveal: 1
+                        // Drop-in on open: 0 above and transparent, 1 in place.
+                        property real drop: 1
+                        width: clipScroll.width - 4
+                        height: (win.rowH + win.rowGap) * reveal
+                        clip: reveal < 1
+                        opacity: Math.max(0, Math.min(1, drop))
+                        transform: Translate {
+                            y: (1 - cslot.drop) * -14
+                        }
 
-                    // Rows drop in one after another as the panel opens; only
-                    // the first screenful staggers.
-                    function dropIn() {
-                        dropAnim.stop();
-                        if (cslot.index > 10) {
+                        // Rows drop in one after another as the panel opens; only
+                        // the first screenful staggers.
+                        function dropIn() {
+                            dropAnim.stop();
+                            if (cslot.index > 10) {
+                                cslot.drop = 1;
+                                return;
+                            }
+                            cslot.drop = 0;
+                            dropPause.duration = 70 + cslot.index * 35;
+                            dropAnim.start();
+                        }
+                        Connections {
+                            target: win
+                            function onShownChanged() {
+                                if (win.shown)
+                                    cslot.dropIn();
+                            }
+                        }
+                        // Pooled delegates come back closed up from removal.
+                        ListView.onReused: {
+                            dropAnim.stop();
+                            cslot.reveal = 1;
                             cslot.drop = 1;
-                            return;
                         }
-                        cslot.drop = 0;
-                        dropPause.duration = 70 + cslot.index * 35;
-                        dropAnim.start();
-                    }
-                    Connections {
-                        target: win
-                        function onShownChanged() {
-                            if (win.shown)
-                                cslot.dropIn();
-                        }
-                    }
-                    // Pooled delegates come back closed up from removal.
-                    ListView.onReused: {
-                        dropAnim.stop();
-                        cslot.reveal = 1;
-                        cslot.drop = 1;
-                    }
-                    SequentialAnimation {
-                        id: dropAnim
-                        PauseAnimation {
-                            id: dropPause
-                        }
-                        Anim {
-                            target: cslot
-                            property: "drop"
-                            to: 1
-                            type: Anim.DefaultSpatial
-                        }
-                    }
-
-                    StyledRect {
-                    id: crow
-                    readonly property var modelData: cslot.modelData
-                    readonly property int index: cslot.index
-                    width: parent.width
-                    radius: 14
-                    readonly property bool selected: crow.index === win.sel
-                    color: (crma.containsMouse || crow.selected) ? Theme.cardHi : Theme.card
-                    implicitHeight: win.rowH
-
-                    // Staggered slide-out on Wipe: rows glide off to the
-                    // right + fade, delayed by position (mirrors ags
-                    // .clip-row.clearing-out).
-                    transform: Translate {
-                        id: crowSlide
-                    }
-                    states: State {
-                        name: "clearing"
-                        when: card.clearing
-                        PropertyChanges {
-                            target: crowSlide
-                            x: 600
-                        }
-                        PropertyChanges {
-                            target: crow
-                            opacity: 0
-                        }
-                    }
-                    transitions: Transition {
-                        to: "clearing"
                         SequentialAnimation {
+                            id: dropAnim
                             PauseAnimation {
-                                duration: crow.index * 50
+                                id: dropPause
                             }
-                            ParallelAnimation {
-                                Anim {
-                                    target: crowSlide
-                                    property: "x"
-                                    type: Anim.EmphasizedAccel
-                                }
-                                Anim {
-                                    target: crow
-                                    property: "opacity"
-                                    type: Anim.EmphasizedAccel
-                                }
+                            Anim {
+                                target: cslot
+                                property: "drop"
+                                to: 1
+                                type: Anim.DefaultSpatial
                             }
                         }
-                    }
-
-                    Row {
-                        anchors.left: parent.left
-                        anchors.right: delBtn.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.leftMargin: 12
-                        spacing: 12
 
                         StyledRect {
-                            width: 30
-                            height: 30
-                            radius: 999
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: Theme.base02
-                            StyledText {
-                                anchors.centerIn: parent
-                                text: crow.index + 1
-                                font.family: Theme.fontSans
-                                font.pixelSize: 13
-                                font.weight: Font.DemiBold
-                                color: Theme.accent
-                            }
-                        }
+                            id: crow
+                            readonly property var modelData: cslot.modelData
+                            readonly property int index: cslot.index
+                            width: parent.width
+                            radius: 14
+                            readonly property bool selected: crow.index === win.sel
+                            color: (rowHover.hovered || crow.selected) ? Theme.cardHi : Theme.card
+                            implicitHeight: win.rowH
 
-                        // thumbnail (image) or glyph (text)
-                        Image {
-                            visible: crow.modelData.isImage
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: crow.modelData.isImage ? 60 : 0
-                            height: 44
-                            source: crow.modelData.isImage ? ("file://" + crow.modelData.thumb) : ""
-                            fillMode: Image.PreserveAspectFit
-                            cache: false
-                            sourceSize.width: 120
-                            sourceSize.height: 88
-                        }
-                        StyledText {
-                            visible: !crow.modelData.isImage
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: crow.modelData.isImage ? 0 : 44
-                            text: "󰅎"
-                            horizontalAlignment: Text.AlignHCenter
-                            font.family: Theme.fontMono
-                            font.pixelSize: 20
-                            color: Theme.inkDim
-                        }
-
-                        Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: crow.width - 30 - (crow.modelData.isImage ? 60 : 44) - delBtn.width - 60
-                            spacing: 2
-                            StyledText {
-                                width: parent.width
-                                text: crow.modelData.isImage ? ("Image • " + crow.modelData.dimensions + " " + crow.modelData.imageType.toUpperCase()) : "Text"
-                                color: Theme.accent
-                                font.family: Theme.fontSans
-                                font.pixelSize: 13
-                                font.weight: Font.DemiBold
+                            // Stagger only the visible rows.
+                            transform: Translate {
+                                id: crowSlide
                             }
-                            StyledText {
-                                width: parent.width
-                                text: crow.modelData.preview
-                                color: Theme.inkDim
-                                font.family: Theme.fontSans
-                                font.pixelSize: 13
-                                elide: Text.ElideRight
-                                maximumLineCount: 1
+                            states: State {
+                                name: "clearing"
+                                when: card.clearing
+                                PropertyChanges {
+                                    target: crowSlide
+                                    x: 600
+                                }
+                                PropertyChanges {
+                                    target: crow
+                                    opacity: 0
+                                }
+                            }
+                            transitions: Transition {
+                                to: "clearing"
+                                SequentialAnimation {
+                                    PauseAnimation {
+                                        duration: Math.max(0, Math.min(8, crow.index)) * 50
+                                    }
+                                    ParallelAnimation {
+                                        Anim {
+                                            target: crowSlide
+                                            property: "x"
+                                            type: Anim.EmphasizedAccel
+                                        }
+                                        Anim {
+                                            target: crow
+                                            property: "opacity"
+                                            type: Anim.EmphasizedAccel
+                                        }
+                                    }
+                                }
+                            }
+
+                            HoverHandler {
+                                id: rowHover
+                                onHoveredChanged: if (hovered && crow.index >= 0) win.sel = crow.index
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    Clip.copy(crow.modelData);
+                                    win.close();
+                                }
+                            }
+                            StyledRect {
+                                id: symbol
+                                x: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 42
+                                height: 42
+                                radius: 13
+                                color: crow.modelData.category === "Colors" ? crow.modelData.preview : Qt.alpha(win.tint(crow.modelData), 0.14)
+                                StyledIcon {
+                                    anchors.centerIn: parent
+                                    text: ({"Text":"󰅎", "Links":"󰌷", "Files":"󰉋", "Code":"󰘦"})[crow.modelData.category] ?? ""
+                                    color: win.tint(crow.modelData)
+                                    font.pixelSize: 20
+                                }
+                                ClipThumb {
+                                    anchors.fill: parent
+                                    entry: crow.modelData
+                                    visible: entry.isImage
+                                    active: win.shown
+                                }
+                            }
+                            Column {
+                                anchors.left: symbol.right
+                                anchors.leftMargin: 13
+                                anchors.right: actions.visible ? actions.left : star.left
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 4
+                                StyledText {
+                                    width: parent.width
+                                    text: crow.modelData.label
+                                    color: win.tint(crow.modelData)
+                                    font.weight: Font.DemiBold
+                                    font.pixelSize: 12
+                                    elide: Text.ElideRight
+                                }
+                                StyledText {
+                                    width: parent.width
+                                    text: crow.modelData.preview
+                                    font.family: crow.modelData.category === "Code" ? Theme.fontMono : Theme.fontSans
+                                    font.pixelSize: 13
+                                    elide: Text.ElideRight
+                                }
+                            }
+                            StyledIcon {
+                                id: star
+                                anchors.right: parent.right
+                                anchors.rightMargin: 15
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: crow.modelData.pin ? "󰓎" : ""
+                                visible: !actions.visible
+                                color: Theme.base0A
+                            }
+                            ClipButtons {
+                                id: actions
+                                onShowHint: message => win.actionHint = message
+                                onCloseRequested: win.close()
+                                entry: crow.modelData
+                                visible: rowHover.hovered
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
                             }
                         }
                     }
+                }
 
-                    MouseArea {
-                        id: crma
-                        anchors.left: parent.left
-                        anchors.right: delBtn.left
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onEntered: win.sel = crow.index
-                        onClicked: {
-                            Clip.copy(crow.modelData);
-                            Popups.close("clipboard", win.screenName);
-                        }
+                GridView {
+                    id: grid
+                    anchors.fill: parent
+                    visible: win.gallery
+                    clip: true
+                    cellWidth: width / 3
+                    cellHeight: 141
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: ScriptModel {
+                        values: win.gallery ? Clip.filtered : []
+                        objectProp: "id"
                     }
-
-                    StyledRect {
-                        id: delBtn
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.rightMargin: 8
-                        width: 36
-                        height: 36
-                        radius: 999
-                        color: delMa.containsMouse ? Theme.base02 : "transparent"
-                        StyledText {
-                            anchors.centerIn: parent
-                            text: "󰅖"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 15
-                            color: delMa.containsMouse ? Theme.base08 : Theme.inkDim
-                        }
-                        MouseArea {
-                            id: delMa
+                    delegate: Item {
+                        id: photo
+                        required property var modelData
+                        required property int index
+                        width: grid.cellWidth
+                        height: grid.cellHeight
+                        StyledRect {
                             anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: Clip.remove(crow.modelData)
+                            anchors.margins: 3
+                            radius: 15
+                            color: photo.index === win.sel ? Qt.tint(Theme.card, Qt.alpha(Theme.accent, 0.15)) : Theme.card
+                            border.color: photo.index === win.sel ? Theme.accent : "transparent"
+                            ClipThumb {
+                                anchors.fill: parent
+                                anchors.margins: 5
+                                anchors.bottomMargin: 29
+                                entry: photo.modelData
+                                active: win.shown
+                            }
+                            StyledText {
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 7
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: (photo.modelData.pin ? "★  " : "") + photo.modelData.label
+                                font.pixelSize: 11
+                            }
+                            HoverHandler {
+                                id: photoHover
+                                onHoveredChanged: if (hovered && photo.index >= 0) win.sel = photo.index
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: { Clip.copy(photo.modelData); win.close(); }
+                            }
+                            StyledRect {
+                                visible: photoHover.hovered
+                                x: parent.width - width - 9
+                                y: 9
+                                radius: 12
+                                width: photoActions.width + 4
+                                height: 31
+                                color: Theme.card
+                                ClipButtons { id: photoActions; anchors.centerIn: parent; entry: photo.modelData; onShowHint: message => win.actionHint = message }
+                            }
                         }
                     }
-                }
-                }
                 }
 
                 // empty state
                 Column {
                     width: parent.width
-                    visible: Clip.count === 0
+                    visible: !Clip.filtered.length
                     topPadding: 160
                     spacing: 8
                     StyledText {
@@ -573,11 +687,22 @@ Panel {
                     }
                     StyledText {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: "Clipboard is empty"
+                        text: Clip.error || (Clip.query ? "No matching items" : Clip.category === "Pinned" ? "Pin an item with Ctrl+P" : "No items here")
                         color: Theme.inkDim
                         font.family: Theme.fontSans
                         font.pixelSize: 13
                     }
+                }
+            }
+            Item {
+                id: footer
+                width: parent.width
+                height: 18
+                StyledText {
+                    anchors.centerIn: parent
+                    text: confirm.running ? "Click the bin again to clear all history. Pins are kept." : win.actionHint || "↑ ↓  Navigate      Enter  Copy      Tab  Preview      Ctrl+P  Pin      Ctrl+1–8  Filter"
+                    color: confirm.running ? Theme.base08 : Theme.inkDim
+                    font.pixelSize: 12
                 }
             }
         }
@@ -622,16 +747,16 @@ Panel {
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width - copyBtn.width - 12
                         elide: Text.ElideRight
-                        color: Theme.accent
+                        color: pane.d ? win.tint(pane.d) : Theme.accent
                         font.weight: Font.DemiBold
                         text: {
                             if (!pane.d)
                                 return "Preview";
                             if (pane.isImage)
-                                return "Image • " + pane.d.dimensions + " " + pane.d.imageType.toUpperCase() + " • " + pane.d.sizeText;
+                                return pane.d.imageType.toUpperCase() + "  ·  " + pane.d.preview;
                             if (Clip.detailBusy)
                                 return "Text";
-                            return "Text • " + Clip.detailText.length + (Clip.detailTruncated ? "+" : "") + " chars • " + Clip.detailText.split("\n").length + " lines";
+                            return pane.d.label + "  ·  " + Clip.detailText.length + (Clip.detailTruncated ? "+" : "") + " chars • " + Clip.detailText.split("\n").length + " lines";
                         }
                     }
                     StyledRect {
@@ -669,8 +794,18 @@ Panel {
                     height: parent.height - paneHead.height - 12
 
                     // text
+                    StyledRect {
+                        id: swatch
+                        width: parent.width
+                        height: visible ? 180 : 0
+                        radius: 16
+                        visible: pane.d?.category === "Colors"
+                        color: pane.d?.category === "Colors" ? pane.d.preview : Theme.card
+                    }
                     FadeFlickable {
                         id: textFlick
+                        anchors.topMargin: swatch.height ? swatch.height + 15 : 0
+                        onContentHeightChanged: contentY = 0
                         anchors.fill: parent
                         visible: pane.d !== null && !pane.isImage && !Clip.detailBusy
                         contentWidth: width
@@ -680,7 +815,10 @@ Panel {
                         StyledText {
                             id: fullText
                             width: textFlick.width - 8
-                            text: Clip.detailText + (Clip.detailTruncated ? "\n\n… truncated" : "")
+                            textFormat: Text.StyledText
+                            text: Highlight.render(Clip.detailText, pane.d, [Theme.accent, Theme.base0B, Theme.inkDim, Theme.base09]) + (Clip.detailTruncated ? "<br>… truncated" : "")
+                            opacity: Clip.detailBusy ? 0 : 1
+                            Behavior on opacity { Anim { type: Anim.FastEffects } }
                             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                             font.family: Theme.fontMono
                             font.pixelSize: 13
@@ -691,8 +829,10 @@ Panel {
                     // image
                     Image {
                         anchors.fill: parent
+                        opacity: status === Image.Ready ? 1 : 0
+                        Behavior on opacity { Anim { type: Anim.DefaultEffects } }
                         visible: pane.isImage && Clip.detailImage !== ""
-                        source: Clip.detailImage !== "" ? "file://" + Clip.detailImage : ""
+                        source: Clip.detailImage
                         fillMode: Image.PreserveAspectFit
                         asynchronous: true
                         cache: false
@@ -701,8 +841,8 @@ Panel {
 
                     StyledText {
                         anchors.centerIn: parent
-                        visible: pane.d === null || Clip.detailBusy
-                        text: pane.d === null ? "Hover an entry to preview it" : "Loading…"
+                        visible: pane.d === null || Clip.detailBusy || (pane.isImage && !Clip.detailImage)
+                        text: pane.d === null ? "Hover an entry to preview it" : Clip.detailBusy ? "Loading…" : "Preview unavailable"
                         color: Theme.inkDim
                     }
                 }
