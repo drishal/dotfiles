@@ -14,6 +14,8 @@
       neovim.enable = false;
       nixvim.enable = false;
       helix.enable = false;
+      # Current Stylix reads nixcord's removed Electron mod options; #2586 fixes it.
+      nixcord.enable = false;
       hyprpaper.enable = true;
       # tmux.nix consumes config.lib.stylix.colors for its status line and menus.
       tmux.enable = false;
