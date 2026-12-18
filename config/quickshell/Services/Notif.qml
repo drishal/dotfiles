@@ -16,6 +16,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Notifications
+import qs.Services
 
 Singleton {
     id: root
@@ -108,6 +109,11 @@ Singleton {
             // critical breaks through so battery warnings reach a fullscreen game.
             const critical = notif.urgency === NotificationUrgency.Critical;
             if (!root.dnd && (critical || !root.hasFullscreen())) {
+                if (!critical && notif.appName === "capture" && notif.summary.startsWith("Copied ") && !notif.body && !notif.actions.length) {
+                    entry.islandScreens = Object.keys(Activities.bars).filter(name => Activities.bars[name]?.capable);
+                    if (entry.islandScreens.length)
+                        Activities.flash("󰄀", notif.summary);
+                }
                 root.popups = [entry].concat(root._removeFrom(root.popups, notif));
                 if (!critical)
                     hideTimer.createObject(root, {

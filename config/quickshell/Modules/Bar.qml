@@ -18,6 +18,7 @@ Item {
 
     required property string screenName
     required property var barScreen
+    required property bool active
     readonly property int islandInset: Theme.islandInset
     readonly property int islandTop: Theme.islandTop
     readonly property alias island: island
@@ -160,6 +161,7 @@ Item {
 
         // ── LEFT: launcher · workspaces · focused window ──────────────────
         Row {
+            id: leftCluster
             anchors.left: parent.left
             anchors.leftMargin: 12
             anchors.right: clockAnchor.left
@@ -176,6 +178,7 @@ Item {
             }
 
             Workspaces {
+                id: workspaces
                 screenName: bar.screenName
                 anchors.verticalCenter: parent.verticalCenter
             }
@@ -183,56 +186,23 @@ Item {
             // Marquee rather than a hard elide — long browser titles are all
             // suffix, so eliding at a fixed width shows nothing useful.
             WindowTitle {
+                maxWidth: Math.max(0, Math.min(370, parent.width - x - 10))
                 anchors.verticalCenter: parent.verticalCenter
             }
         }
 
-        // ── CENTER: clock → notification center, with unread dot ───────────
-        Item {
+        LiveIsland {
             id: clockAnchor
-
             anchors.centerIn: parent
-            implicitWidth: clockRow.implicitWidth + 20
-            height: 24
-
-            StyledRect {
-                anchors.fill: parent
-                radius: 10
-                color: "transparent"
-
-                Row {
-                    id: clockRow
-
-                    anchors.centerIn: parent
-                    spacing: 6
-
-                    RollingText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: Qt.formatDateTime(clock.date, "MMM d   HH:mm")
-                        weight: Font.DemiBold
-                    }
-                    StyledRect {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: Notif.count > 0
-                        width: 7
-                        height: 7
-                        radius: 4
-                        color: Theme.base0A
-                    }
-                }
-                StateLayer {
-                    onClicked: bar.togglePanel(clockAnchor, "notes")
-                }
-            }
-            SystemClock {
-                id: clock
-
-                precision: SystemClock.Minutes
-            }
+            screenName: bar.screenName
+            active: bar.active
+            room: Math.max(0, island.width - 2 * Math.max(rightCluster.width + 21, leftCluster.x + workspaces.x + workspaces.width + 8))
+            onOpen: panel => bar.togglePanel(clockAnchor, panel)
         }
 
         // ── RIGHT: battery · net · mem · cpu · tray · settings · power ─────
         Row {
+            id: rightCluster
             anchors.right: parent.right
             anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter

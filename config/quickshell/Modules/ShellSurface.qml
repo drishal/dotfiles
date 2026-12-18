@@ -24,7 +24,7 @@ PanelWindow {
     required property var modelData
 
     readonly property string screenName: win.screen ? win.screen.name : ""
-    readonly property var drawers: [networkPopout, statsPopout, batteryPopout, dashboard, notes, clipboard, powermenu, processes, cheatsheet, overview]
+    readonly property var drawers: [networkPopout, statsPopout, batteryPopout, dashboard, activities, notes, clipboard, powermenu, processes, cheatsheet, overview]
     readonly property bool anyPanel: Popups.current(screenName) !== ""
 
     // A fullscreen window covers the Top layer anyway; sliding the bar out
@@ -79,6 +79,7 @@ PanelWindow {
         PanelRegion {
             panel: dashboard
         }
+        PanelRegion { panel: activities }
         PanelRegion {
             panel: notes
         }
@@ -137,6 +138,7 @@ PanelWindow {
 
         screenName: win.screenName
         barScreen: win.screen
+        active: !win.fullscreen
         transform: Translate {
             y: win.hideY
         }
@@ -200,6 +202,14 @@ PanelWindow {
         anchors.topMargin: Theme.barHeight
         anchors.rightMargin: Theme.islandInset
 
+        screenName: win.screenName
+    }
+
+    ActivityPanel {
+        id: activities
+        anchors.top: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.topMargin: Theme.barHeight
         screenName: win.screenName
     }
 

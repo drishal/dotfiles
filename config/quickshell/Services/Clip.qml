@@ -13,6 +13,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.Services
 
 Singleton {
     id: root
@@ -164,6 +165,7 @@ Singleton {
     }
 
     function copy(e) {
+        Activities.flash("󰅍", e.isImage ? "Image copied" : "Text copied");
         if (e.isImage) {
             const mime = (e.imageType === "jpg" || e.imageType === "jpeg") ? "image/jpeg" : "image/" + e.imageType;
             Quickshell.execDetached(["bash", "-c", "cliphist decode " + e.id + " | wl-copy --type " + mime]);

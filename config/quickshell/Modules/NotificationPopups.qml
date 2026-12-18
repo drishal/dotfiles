@@ -15,7 +15,10 @@ Item {
 
     width: 420
     height: Math.max(1, col.implicitHeight + 16)
-    visible: Notif.popups.length > 0
+    visible: notices.length > 0
+
+    // Compact capture confirmations only. Keep actions and errors in full cards.
+    readonly property var notices: Notif.popups.filter(e => !e.islandScreens?.includes(win.screenName))
 
     Column {
         id: col
@@ -26,7 +29,7 @@ Item {
         spacing: 8
 
         Repeater {
-            model: Notif.popups
+            model: win.notices
 
             delegate: Item {
                 id: slot

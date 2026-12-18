@@ -51,6 +51,12 @@ Panel {
     }
 
     function pulse(k) {
+        const bar = Activities.bars[win.screenName];
+        if (bar?.capable) {
+            win.showing = false;
+            bar.pulse(k);
+            return;
+        }
         win.kind = k;
         win.showing = true;
         hideTimer.restart();
