@@ -188,6 +188,11 @@ Singleton {
         return s.length > cap ? "" : s;
     }
 
+    // Quickshell image handles belong to the running notification server.
+    function snapshotImage(url) {
+        return String(url || "").startsWith("image://qsimage/") ? "" : root._clipped(url, 100000);
+    }
+
     function _serialize() {
         return JSON.stringify(root.list.map(e => ({
                     time: e.time,
@@ -195,7 +200,7 @@ Singleton {
                     body: (e.n.body || "").slice(0, 4000),
                     appName: e.n.appName || "",
                     appIcon: root._clipped(e.n.appIcon, 100000),
-                    image: root._clipped(e.n.image, 100000),
+                    image: root.snapshotImage(e.n.image),
                     urgency: e.n.urgency === undefined ? 1 : e.n.urgency,
                     actions: (e.n.actions || []).filter(a => a.identifier !== "default" && (a.text || "").trim() !== "").map(a => ({
                                 identifier: a.identifier || "",
@@ -239,7 +244,7 @@ Singleton {
                             body: d.body || "",
                             appName: d.appName || "",
                             appIcon: d.appIcon || "",
-                            image: d.image || "",
+                            image: root.snapshotImage(d.image),
                             urgency: d.urgency === undefined ? 1 : d.urgency,
                             actions: acts
                         }),

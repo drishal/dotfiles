@@ -309,7 +309,8 @@ Panel {
                                 Component.onCompleted: startReveal()
                                 // Pooled delegates come back shrunk and faded from removal.
                                 ListView.onReused: {
-                                    slot.opacity = 1;
+                                    ncard.expanded = false;
+                                slot.opacity = 1;
                                     startReveal();
                                 }
                                 Anim {
@@ -331,6 +332,7 @@ Panel {
                                 readonly property var n: modelData ? modelData.n : null
                                 readonly property var acts: n ? Notif.visibleActions(n) : []
                                 readonly property var group: modelData ? (win.grouping.heads.get(modelData) ?? null) : null
+                                property bool expanded: false
                                 readonly property bool isHead: group !== null && group.count > 1
                                 width: parent.width
                                 height: implicitHeight
@@ -338,7 +340,7 @@ Panel {
                                 color: ncma.containsMouse ? Theme.cardHi : Theme.card
                                 border.width: n && n.urgency === NotificationUrgency.Critical ? 1 : 0
                                 border.color: Theme.base08
-                                implicitHeight: ncontent.implicitHeight + 18 + (isHead ? groupHeader.height : 0)
+                                implicitHeight: ncontent.implicitHeight + 18 + groupHeader.height
 
                                 // The next card of a folded group, peeking out
                                 // from underneath (fits in the row's gap).
@@ -407,20 +409,59 @@ Panel {
                                 // group header: app · count, clear group, fold
                                 Item {
                                     id: groupHeader
-                                    visible: ncard.isHead
+                                    visible: !!ncard.group
                                     anchors.left: parent.left
                                     anchors.right: parent.right
                                     anchors.top: parent.top
                                     anchors.leftMargin: 12
                                     anchors.rightMargin: 8
-                                    height: ncard.isHead ? 28 : 0
+                                    height: ncard.group ? 30 : 0
 
                                     Row {
                                         anchors.left: parent.left
                                         anchors.verticalCenter: parent.verticalCenter
                                         anchors.verticalCenterOffset: 3
                                         spacing: 6
+                                        Item {
+                                            width: 18
+                                            height: 18
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            Image {
+                                                id: appIcon
+                                                anchors.fill: parent
+                                                fillMode: Image.PreserveAspectFit
+                                                sourceSize.width: 36
+                                                sourceSize.height: 36
+                                                source: {
+                                                    if (!ncard.group || !ncard.n)
+                                                        return "";
+                                                    const icon = ncard.n.appIcon || "";
+                                                    if (icon.startsWith("/"))
+                                                        return "file://" + icon;
+                                                    if (icon.includes(":/"))
+                                                        return icon;
+                                                    const app = ncard.group.app;
+                                                    const entry = DesktopEntries.heuristicLookup(app === "Zen" ? "zen-beta" : app);
+                                                    return (icon && Quickshell.iconPath(icon, true)) || (entry && entry.icon && Quickshell.iconPath(entry.icon, true)) || Quickshell.iconPath(app.toLowerCase(), true);
+                                                }
+                                            }
+                                            StyledRect {
+                                                anchors.fill: parent
+                                                visible: appIcon.status !== Image.Ready
+                                                radius: 6
+                                                color: Theme.base02
+                                                StyledText {
+                                                    anchors.centerIn: parent
+                                                    text: ncard.group ? ncard.group.app.charAt(0).toUpperCase() : ""
+                                                    font.pixelSize: 11
+                                                    font.weight: Font.Bold
+                                                    color: Theme.accent
+                                                }
+                                            }
+                                        }
                                         StyledText {
+                                            width: Math.min(implicitWidth, groupHeader.width - countText.implicitWidth - 110)
+                                            elide: Text.ElideRight
                                             anchors.verticalCenter: parent.verticalCenter
                                             text: ncard.group ? ncard.group.app : ""
                                             color: Theme.accent
@@ -429,6 +470,7 @@ Panel {
                                         }
                                         StyledRect {
                                             anchors.verticalCenter: parent.verticalCenter
+                                            visible: ncard.isHead
                                             width: countText.implicitWidth + 10
                                             height: 16
                                             radius: 8
@@ -449,7 +491,7 @@ Panel {
                                         anchors.verticalCenterOffset: 3
                                         spacing: 2
                                         Repeater {
-                                            model: ["clear", "fold"]
+                                            model: ncard.isHead ? ["clear", "fold"] : []
                                             delegate: StyledRect {
                                                 id: gbtn
                                                 required property string modelData
@@ -488,56 +530,39 @@ Panel {
                                     id: ncontent
                                     anchors.left: parent.left
                                     anchors.right: parent.right
-                                    anchors.top: groupHeader.visible ? groupHeader.bottom : parent.top
+                                    anchors.top: groupHeader.bottom
                                     anchors.margins: 9
                                     anchors.leftMargin: 12
                                     anchors.rightMargin: 12
                                     spacing: 10
 
-                                    // icon / image
-                                    StyledRect {
-                                        width: 34
-                                        height: 34
-                                        radius: 999
-                                        color: ncard.n && ncard.n.image ? "transparent" : Theme.base02
-                                        clip: true
-                                        Image {
-                                            anchors.fill: parent
-                                            source: ncard.n && ncard.n.image ? ncard.n.image : ""
-                                            visible: status === Image.Ready
-                                            fillMode: Image.PreserveAspectCrop
-                                            // Without this a screenshot notification
-                                            // decodes at full resolution for a 34px avatar.
-                                            sourceSize.width: 68
-                                            sourceSize.height: 68
-                                        }
-                                        StyledText {
-                                            anchors.centerIn: parent
-                                            visible: !(ncard.n && ncard.n.image)
-                                            text: "󰂚"
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 15
-                                            color: Theme.accent
-                                        }
+                                    Image {
+                                        id: thumbnail
+                                        width: 36
+                                        height: 36
+                                        visible: status === Image.Ready
+                                        source: ncard.n ? ncard.n.image || "" : ""
+                                        sourceSize.width: 72
+                                        sourceSize.height: 72
+                                        fillMode: Image.PreserveAspectFit
                                     }
 
                                     Column {
-                                        // Reference the card's explicit width, NOT parent (the Row):
-                                        // a Row sizes to its children, so `parent.width - N` here
-                                        // would be a circular dependency that collapses the text.
-                                        // card width − (12+12 margins + 34 icon + 10 spacing).
-                                        width: ncard.width - 68
-                                        spacing: 1
+                                        width: ncard.width - 24 - (thumbnail.status === Image.Ready ? thumbnail.width + ncontent.spacing : 0)
+                                        spacing: 3
                                         Row {
                                             width: parent.width
                                             spacing: 6
                                             StyledText {
+                                                id: summaryText
                                                 width: parent.width - tt.width - cl.width - 12
-                                                text: ncard.n ? (ncard.n.summary || ncard.n.appName || "Notification") : ""
+                                                text: ncard.n ? (ncard.n.summary || ncard.n.appName || "Notification").replace(/\*\*([^*]+)\*\*/g, "$1") : ""
                                                 color: Theme.ink
                                                 font.family: Theme.fontSans
                                                 font.pixelSize: 13
                                                 font.weight: Font.DemiBold
+                                                wrapMode: Text.Wrap
+                                                maximumLineCount: ncard.expanded ? 2147483647 : 3
                                                 elide: Text.ElideRight
                                             }
                                             StyledText {
@@ -546,7 +571,7 @@ Panel {
                                                 color: Theme.inkDim
                                                 font.family: Theme.fontSans
                                                 font.pixelSize: 11
-                                                anchors.verticalCenter: parent.verticalCenter
+                                                anchors.top: parent.top
                                             }
                                             StyledText {
                                                 id: cl
@@ -554,7 +579,7 @@ Panel {
                                                 color: clma.containsMouse ? Theme.base08 : Theme.inkDim
                                                 font.family: Theme.fontMono
                                                 font.pixelSize: 12
-                                                anchors.verticalCenter: parent.verticalCenter
+                                                anchors.top: parent.top
                                                 MouseArea {
                                                     id: clma
                                                     anchors.fill: parent
@@ -568,15 +593,28 @@ Panel {
                                         }
                                         StyledText {
                                             width: parent.width
+                                            id: bodyText
                                             visible: ncard.n && (ncard.n.body || "") !== ""
                                             text: ncard.n && ncard.n.body ? ncard.n.body : ""
                                             color: Theme.inkDim
                                             font.family: Theme.fontSans
                                             font.pixelSize: 12
                                             textFormat: Text.MarkdownText
-                                            wrapMode: Text.WordWrap
-                                            maximumLineCount: 3
+                                            wrapMode: Text.Wrap
+                                            maximumLineCount: ncard.expanded ? 2147483647 : 3
                                             elide: Text.ElideRight
+                                        }
+                                        StyledText {
+                                            visible: ncard.expanded || summaryText.truncated || bodyText.truncated
+                                            text: ncard.expanded ? "Show less" : "Show more"
+                                            color: Theme.accent
+                                            font.pixelSize: 12
+                                            topPadding: 3
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: ncard.expanded = !ncard.expanded
+                                            }
                                         }
                                         Row {
                                             spacing: 6
