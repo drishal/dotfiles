@@ -774,106 +774,17 @@ Panel {
                     anchors.rightMargin: 4
                     spacing: 12
 
-                    // Calendar block and weather card split the space left under
-                    // the date header equally, so the two fill the right side
-                    // symmetrically (3 children → 2 gaps of `spacing`).
-                    readonly property real blockH: (height - rightHeader.height - spacing * 2) / 2
-
-                    Column {
-                        id: rightHeader
+                    CalendarCard {
                         width: parent.width
-                        spacing: 2
-                        StyledText {
-                            text: Qt.formatDateTime(clock.date, "dddd")
-                            color: Theme.inkDim
-                            font.family: Theme.fontSans
-                            font.pixelSize: 14
-                        }
-                        StyledText {
-                            text: Qt.formatDateTime(clock.date, "d MMMM yyyy")
-                            color: Theme.ink
-                            font.family: Theme.fontSans
-                            font.pixelSize: 22
-                            font.weight: Font.Bold
-                        }
-                    }
-
-                    // compact current-month calendar, vertically centred in its half
-                    Item {
-                        width: parent.width
-                        height: rightCol.blockH
-
-                        Grid {
-                        id: cal
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width
-                        columns: 7
-                        rowSpacing: 4
-                        columnSpacing: 0
-                        readonly property real cw: width / 7
-                        readonly property var today: clock.date
-
-                        Repeater {
-                            model: ["S", "M", "T", "W", "T", "F", "S"]
-                            delegate: Item {
-                                required property var modelData
-                                width: cal.cw
-                                height: 26
-                                StyledText {
-                                    anchors.centerIn: parent
-                                    text: modelData
-                                    color: Theme.inkDim
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 11
-                                    font.weight: Font.DemiBold
-                                }
-                            }
-                        }
-
-                        Repeater {
-                            model: {
-                                const d = cal.today;
-                                const year = d.getFullYear();
-                                const month = d.getMonth();
-                                const first = new Date(year, month, 1).getDay();
-                                const days = new Date(year, month + 1, 0).getDate();
-                                const cells = [];
-                                for (let i = 0; i < first; i++)
-                                    cells.push(0);
-                                for (let day = 1; day <= days; day++)
-                                    cells.push(day);
-                                return cells;
-                            }
-                            delegate: Item {
-                                required property var modelData
-                                readonly property bool isToday: modelData === cal.today.getDate()
-                                width: cal.cw
-                                height: 34
-                                StyledRect {
-                                    anchors.centerIn: parent
-                                    width: 30
-                                    height: 30
-                                    radius: 999
-                                    visible: parent.isToday
-                                    color: Theme.accent
-                                }
-                                StyledText {
-                                    anchors.centerIn: parent
-                                    visible: modelData > 0
-                                    text: modelData > 0 ? modelData : ""
-                                    color: parent.isToday ? Theme.accentInk : Theme.ink
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 13
-                                    font.weight: parent.isToday ? Font.Bold : Font.Normal
-                                }
-                            }
-                        }
-                        }
+                        height: rightCol.height - rightCol.spacing - forecast.height
+                        now: clock.date
+                        active: win.shown
                     }
 
                     WeatherCard {
+                        id: forecast
                         width: parent.width
-                        height: rightCol.blockH
+                        height: 230
                         active: win.shown
                     }
                 }

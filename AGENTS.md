@@ -107,7 +107,7 @@ config/                      ← XDG-style app configs (non-HM-managed / legacy)
   hyprland/, waybar/, rofi/, fish/, kitty/, ghostty/, nvim/, etc.
   quickshell/                ← QML shell: Common/ (motion + styled primitives),
                                Modules/ (surfaces, bar, panels, Popouts/, Lock/)
-                               Modules/WeatherCard.qml (animated forecast in NotificationCenter),
+                               Modules/CalendarCard.qml and WeatherCard.qml (interactive calendar and live forecast in NotificationCenter),
                                Services/ (singletons)
   helix/config.toml          ← standalone vim-keybind config for non-nix machines; NOT read by helix.nix
   tern/                      ← settings.json seed + plugin sources linked by tern.nix
