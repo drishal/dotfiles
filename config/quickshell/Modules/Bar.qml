@@ -363,8 +363,7 @@ Item {
                             }
                         }
 
-                        // mem + cpu share one cell: hovering shows the load
-                        // popout, clicking opens the process list.
+                        // Left-click for stats, right-click for the process table.
                         Cell {
                             id: statsCell
 

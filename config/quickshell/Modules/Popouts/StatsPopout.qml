@@ -10,8 +10,10 @@ Item {
 
     // Only sample while actually on screen.
     property bool live: false
+    required property string screenName
+    property bool byMemory: false
 
-    implicitWidth: 320
+    implicitWidth: 370
     implicitHeight: col.implicitHeight + 24
     width: implicitWidth
     height: implicitHeight
@@ -25,216 +27,214 @@ Item {
     Component.onDestruction: if (live)
         Procs.removeRef()
 
-    component Meter: Column {
-        id: meter
-
-        property string label
-        property string value
-        property real fraction: 0
-        property color fill: Theme.accent
-
-        spacing: 4
-
-        Item {
-            width: meter.width
-            height: 15
-
-            StyledText {
-                anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-                text: meter.label
-                color: Theme.inkDim
-                font.pixelSize: 11
-                font.weight: Font.DemiBold
-            }
-            StyledText {
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                text: meter.value
-                font.pixelSize: 11
-            }
-        }
-        StyledRect {
-            width: meter.width
-            height: 6
-            radius: 999
-            color: Theme.base02
-
-            StyledRect {
-                width: parent.width * Math.max(0, Math.min(1, meter.fraction))
-                height: parent.height
-                radius: 999
-                color: meter.fill
-
-                Behavior on width {
-                    Anim {
-                        type: Anim.Emphasized
-                    }
-                }
-            }
-        }
-    }
-
     Column {
         id: col
-
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.margins: 12
-        spacing: 10
-
-        Meter {
-            width: parent.width
-            label: "CPU"
-            value: Sys.cpu + "%"
-            fraction: Sys.cpu / 100
-            fill: Sys.cpu >= 85 ? Theme.base08 : Theme.base0C
-        }
-
-        // one column per thread — the shape of the load matters as much as the
-        // total on a many-core box
-        Row {
-            width: parent.width
-            height: 22
-            spacing: Math.max(1, (width - Sys.cores.length * 3) / Math.max(1, Sys.cores.length - 1))
-
-            Repeater {
-                model: Sys.cores
-
-                delegate: Item {
-                    required property var modelData
-
-                    width: 3
-                    height: 22
-
-                    StyledRect {
-                        anchors.bottom: parent.bottom
-                        width: parent.width
-                        height: Math.max(2, parent.height * modelData / 100)
-                        radius: 2
-                        color: modelData >= 85 ? Theme.base08 : Theme.base0C
-
-                        Behavior on height {
-                            Anim {
-                                type: Anim.Emphasized
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        Meter {
-            width: parent.width
-            label: "Memory"
-            value: Sys.memUsedGb.toFixed(1) + " / " + Sys.memTotalGb.toFixed(0) + " G"
-            fraction: Sys.memPercent / 100
-            fill: Sys.memPercent >= 90 ? Theme.base08 : Theme.base09
-        }
-
-        Meter {
-            width: parent.width
-            visible: Sys.swapTotalGb > 0
-            label: "Swap"
-            value: Sys.swapUsedGb.toFixed(1) + " / " + Sys.swapTotalGb.toFixed(0) + " G"
-            fraction: Sys.swapPercent / 100
-            fill: Theme.base0E
-        }
+        x: 12
+        y: 12
+        width: root.width - 24
+        spacing: 11
 
         Item {
             width: parent.width
-            height: 15
-
+            height: 24
             StyledText {
-                anchors.left: parent.left
-                text: "load " + Sys.loadAvg.map(v => v.toFixed(2)).join("  ")
-                color: Theme.inkDim
-                font.pixelSize: 11
+                x: 3
+                anchors.verticalCenter: parent.verticalCenter
+                text: "System monitor"
+                font.pixelSize: 17
+                font.weight: Font.Bold
             }
             StyledText {
                 anchors.right: parent.right
-                text: "up " + Sys.formatUptime()
+                anchors.rightMargin: 4
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Up " + Sys.formatUptime()
                 color: Theme.inkDim
-                font.pixelSize: 11
+                font.pixelSize: 12
+            }
+        }
+
+        Grid {
+            columns: 2
+            spacing: 8
+            Repeater {
+                model: ["CPU", "Load", "Memory", "Swap"]
+                delegate: ResourceTile {
+                    required property string modelData
+                    metric: modelData
+                    width: (col.width - 8) / 2
+                    live: root.live
+                }
             }
         }
 
         StyledRect {
-            width: parent.width
-            height: 1
-            color: Theme.base03
-            opacity: 0.25
-        }
-
-        // Fixed at four rows: Procs starts empty on every open, and growing when
-        // the first sample lands re-ran the popout's slide out of the bar.
-        Item {
-            readonly property bool ready: Procs.list.length > 0
-
-            width: parent.width
-            height: 4 * 16 + 3 * 5
-
-            Column {
-                width: parent.width
-                spacing: 5
-                opacity: parent.ready ? 1 : 0
-
-                Behavior on opacity {
-                    Anim {
-                        type: Anim.DefaultEffects
+            width: col.width
+            height: 83
+            color: Theme.card
+            radius: 15
+            StyledText {
+                x: 12
+                y: 10
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+                text: threads.hovered >= 0 ? "CPU " + threads.hovered + "   ·   " + Sys.cores[threads.hovered] + "%" : "Thread activity"
+            }
+            StyledText {
+                anchors.right: parent.right
+                anchors.rightMargin: 12
+                y: 10
+                text: "Load   " + Sys.loadAvg.map(v => v.toFixed(2)).join("   ")
+                color: Theme.inkDim
+                font.pixelSize: 11
+            }
+            Row {
+                id: threads
+                x: 12
+                y: 35
+                width: parent.width - 24
+                height: 36
+                spacing: 2
+                readonly property int hovered: tracker.containsMouse ? Math.min(Sys.cores.length - 1, Math.floor(tracker.mouseX * Sys.cores.length / width)) : -1
+                Repeater {
+                    model: Sys.cores.length
+                    delegate: StyledRect {
+                        id: thread
+                        required property int index
+                        readonly property int usage: Sys.cores[index] ?? 0
+                        width: (threads.width + threads.spacing) / Math.max(1, Sys.cores.length) - threads.spacing
+                        height: threads.height
+                        radius: 4
+                        color: Qt.alpha(Theme.base0C, threads.hovered === index ? 0.3 : 0.09)
+                        StyledRect {
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            height: Math.max(3, parent.height * thread.usage / 100)
+                            radius: 4
+                            color: thread.usage >= 85 ? Theme.base08 : Theme.base0C
+                            Behavior on height { Anim { type: Anim.Emphasized } }
+                        }
                     }
                 }
+            }
+            MouseArea {
+                id: tracker
+                anchors.fill: threads
+                hoverEnabled: true
+                acceptedButtons: Qt.NoButton
+            }
+        }
 
+        Item {
+            width: parent.width
+            height: 28
+            StyledText {
+                anchors.verticalCenter: parent.verticalCenter
+                x: 4
+                text: "Top processes"
+                font.weight: Font.DemiBold
+            }
+            StyledRect {
+                anchors.right: parent.right
+                width: 136
+                height: 28
+                radius: 14
+                color: Theme.card
+                StyledRect {
+                    x: root.byMemory ? 64 : 2
+                    y: 2
+                    width: root.byMemory ? 70 : 62
+                    height: 24
+                    radius: 12
+                    color: root.byMemory ? Theme.base09 : Theme.base0C
+                    Behavior on x { Anim { type: Anim.DefaultSpatial } }
+                }
                 Repeater {
-                    model: Procs.list.slice().sort((a, b) => b.cpu - a.cpu).slice(0, 4)
-
+                    model: ["CPU", "Memory"]
                     delegate: Item {
-                        required property var modelData
-
-                        width: parent.width
-                        height: 16
-
+                        id: choice
+                        required property int index
+                        required property string modelData
+                        x: index ? 64 : 2
+                        width: index ? 70 : 62
+                        height: 28
                         StyledText {
-                            anchors.left: parent.left
-                            anchors.right: pct.left
-                            anchors.rightMargin: 8
-                            text: modelData.name
-                            font.pixelSize: 11
-                            elide: Text.ElideRight
-                        }
-                        StyledText {
-                            id: pct
-
-                            anchors.right: parent.right
-                            text: modelData.cpu.toFixed(1) + "%"
-                            color: Theme.base0C
+                            anchors.centerIn: parent
+                            text: choice.modelData
+                            color: root.byMemory === (choice.index === 1) ? Theme.accentInk : Theme.inkDim
                             font.pixelSize: 11
                             font.weight: Font.DemiBold
                         }
-                    }
-                }
-            }
-            StyledText {
-                anchors.centerIn: parent
-                opacity: parent.ready ? 0 : 1
-                visible: opacity > 0.001
-                text: Procs.loading ? "Sampling…" : "No data"
-                color: Theme.inkDim
-                font.pixelSize: 11
-
-                Behavior on opacity {
-                    Anim {
-                        type: Anim.DefaultEffects
+                        StateLayer { radius: 14; onClicked: root.byMemory = choice.index === 1 }
                     }
                 }
             }
         }
 
-        StyledText {
-            text: "Right-click for all processes"
-            color: Theme.base03
-            font.pixelSize: 10
+        Item {
+            width: col.width
+            height: 136
+            StyledText {
+                anchors.centerIn: parent
+                visible: !Procs.list.length
+                text: Procs.loading ? "Sampling…" : "No data"
+                color: Theme.inkDim
+            }
+            Repeater {
+                model: root.live ? Procs.list.slice().sort((a, b) => root.byMemory ? b.rssKb - a.rssKb : b.cpu - a.cpu).slice(0, 4) : []
+                delegate: Item {
+                    id: process
+                    required property int index
+                    required property var modelData
+                    width: col.width
+                    height: 34
+                    y: index * height
+                    ProcessBadge {
+                        x: 4
+                        width: 25
+                        anchors.verticalCenter: parent.verticalCenter
+                        processName: process.modelData.name
+                    }
+                    StyledText {
+                        x: 39
+                        width: parent.width - 130
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: process.modelData.name
+                        elide: Text.ElideRight
+                        font.pixelSize: 12
+                    }
+                    StyledText {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 5
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.byMemory ? Procs.formatMem(process.modelData.rssKb) : process.modelData.cpu.toFixed(1) + "%"
+                        color: root.byMemory ? Theme.base09 : Theme.base0C
+                        font.weight: Font.DemiBold
+                        font.pixelSize: 12
+                    }
+                }
+            }
+        }
+
+        StyledRect {
+            width: parent.width
+            height: 34
+            radius: 13
+            color: Qt.alpha(Theme.accent, 0.11)
+            StyledText {
+                anchors.centerIn: parent
+                text: "All processes   →"
+                color: Theme.accent
+                font.weight: Font.DemiBold
+                font.pixelSize: 12
+            }
+            StateLayer {
+                onClicked: {
+                    Procs.sortBy = root.byMemory ? "mem" : "cpu";
+                    Procs.scope = "all";
+                    Popups.open("processes", root.screenName);
+                }
+            }
         }
     }
 }

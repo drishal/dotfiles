@@ -172,6 +172,7 @@ PanelWindow {
 
         StatsPopout {
             id: statsBody
+            screenName: win.screenName
             live: statsPopout.shown
         }
     }

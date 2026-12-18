@@ -24,6 +24,10 @@ Singleton {
     property var loadAvg: [0, 0, 0]
     property real uptimeSec: 0
 
+    // Two minutes at the existing three-second cadence.
+    property var cpuHistory: []
+    property var loadHistory: []
+
     property real _lastIdle: 0
     property real _lastTotal: 0
     property var _lastCores: ({})
@@ -59,7 +63,8 @@ Singleton {
         onLoaded: {
             const lines = statFile.text().split("\n");
             const parse = line => {
-                const v = line.trim().split(/\s+/).slice(1).map(Number);
+                // Guest time is already included in user and nice.
+                const v = line.trim().split(/\s+/).slice(1, 9).map(Number);
                 return {
                     idle: (v[3] || 0) + (v[4] || 0),
                     total: v.reduce((a, b) => a + b, 0)
@@ -79,6 +84,8 @@ Singleton {
                 idle: root._lastIdle,
                 total: root._lastTotal
             });
+            if (p >= 0 && root._lastTotal > 0)
+                root.cpuHistory = root.cpuHistory.slice(-39).concat(p);
             root._lastIdle = agg.idle;
             root._lastTotal = agg.total;
             if (p >= 0)
@@ -131,6 +138,7 @@ Singleton {
         onLoaded: {
             const v = loadFile.text().trim().split(/\s+/);
             root.loadAvg = [Number(v[0]) || 0, Number(v[1]) || 0, Number(v[2]) || 0];
+            root.loadHistory = root.loadHistory.slice(-39).concat(root.loadAvg[0]);
         }
     }
 

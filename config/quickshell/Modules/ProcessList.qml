@@ -16,8 +16,8 @@ Panel {
     keyboard: true
     slideFrom: Qt.TopEdge
 
-    width: 780
-    height: 600
+    width: 800
+    height: 654
 
     // Only sample while actually on screen.
     onShownChanged: {
@@ -76,60 +76,12 @@ Panel {
             horizontalAlignment: hc.align
             text: Procs.sortBy === hc.key ? hc.label + "  ↓" : hc.label
             color: Procs.sortBy === hc.key ? Theme.accent : Theme.inkDim
-            font.pixelSize: 10
+            font.pixelSize: 11
             font.weight: Font.DemiBold
         }
         StateLayer {
             radius: 6
             onClicked: Procs.sortBy = hc.key
-        }
-    }
-
-    component Meter: Column {
-        id: meter
-
-        property string label
-        property string value
-        property real fraction: 0
-        property color fill: Theme.accent
-
-        spacing: 4
-
-        Item {
-            width: meter.width
-            height: 14
-
-            StyledText {
-                anchors.left: parent.left
-                text: meter.label
-                color: Theme.inkDim
-                font.pixelSize: 10
-                font.weight: Font.DemiBold
-            }
-            StyledText {
-                anchors.right: parent.right
-                text: meter.value
-                font.pixelSize: 10
-            }
-        }
-        StyledRect {
-            width: meter.width
-            height: 5
-            radius: 999
-            color: Theme.base02
-
-            StyledRect {
-                width: parent.width * Math.max(0, Math.min(1, meter.fraction))
-                height: parent.height
-                radius: 999
-                color: meter.fill
-
-                Behavior on width {
-                    Anim {
-                        type: Anim.Emphasized
-                    }
-                }
-            }
         }
     }
 
@@ -159,7 +111,7 @@ Panel {
 
                 anchors.fill: parent
                 anchors.margins: 14
-                spacing: 12
+                spacing: 9
 
                 // ── header ──
                 Item {
@@ -175,19 +127,19 @@ Panel {
 
                         StyledIcon {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "󰓠"
+                            text: "󰄪"
                             color: Theme.accent
                             font.pixelSize: 20
                         }
                         StyledText {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Processes"
-                            font.pixelSize: 17
+                            text: "System monitor"
+                            font.pixelSize: 19
                             font.weight: Font.Bold
                         }
                         StyledText {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: Procs.filtered.length + " of " + Procs.list.length
+                            text: (Procs.filtered.length === Procs.list.length ? "" : Procs.filtered.length + " of ") + Procs.list.length + " processes"
                             color: Theme.inkDim
                             font.pixelSize: 11
                         }
@@ -241,37 +193,28 @@ Panel {
                     id: summaryRow
 
                     width: parent.width
-                    spacing: 14
-
-                    readonly property real cellW: (width - spacing * 3) / 4
-
-                    Meter {
-                        width: parent.cellW
-                        label: "CPU"
-                        value: Sys.cpu + "%"
-                        fraction: Sys.cpu / 100
-                        fill: Sys.cpu >= 85 ? Theme.base08 : Theme.base0C
-                    }
-                    Meter {
-                        width: parent.cellW
-                        label: "MEMORY"
-                        value: Sys.memUsedGb.toFixed(1) + " / " + Sys.memTotalGb.toFixed(0) + " G"
-                        fraction: Sys.memPercent / 100
-                        fill: Sys.memPercent >= 90 ? Theme.base08 : Theme.base09
-                    }
-                    Meter {
-                        width: parent.cellW
-                        label: "SWAP"
-                        value: Sys.swapTotalGb > 0 ? Sys.swapUsedGb.toFixed(1) + " / " + Sys.swapTotalGb.toFixed(0) + " G" : "none"
-                        fraction: Sys.swapPercent / 100
-                        fill: Theme.base0E
-                    }
-                    Meter {
-                        width: parent.cellW
-                        label: "LOAD"
-                        value: Sys.loadAvg[0].toFixed(2) + " · up " + Sys.formatUptime()
-                        fraction: Sys.cores.length > 0 ? Sys.loadAvg[0] / Sys.cores.length : 0
-                        fill: Theme.base0D
+                    spacing: 10
+                    Repeater {
+                        model: ["CPU", "Memory", "Swap", "Load"]
+                        delegate: ResourceTile {
+                            required property string modelData
+                            required property int index
+                            width: (summaryRow.width - 30) / 4
+                            metric: modelData
+                            live: win.shown
+                            transform: Rise {
+                                id: enter
+                                delay: index * 35
+                                distance: 10
+                            }
+                            Connections {
+                                target: win
+                                function onShownChanged() {
+                                    if (win.shown)
+                                        enter.anim.restart();
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -299,7 +242,7 @@ Panel {
 
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - 30
-                            placeholderText: "Filter by name, command or pid…"
+                            placeholderText: "Search by name, command or PID…"
                             placeholderTextColor: Theme.inkDim
                             color: Theme.ink
                             font.family: Theme.fontSans
@@ -372,6 +315,13 @@ Panel {
                     spacing: 2
                     clip: true
 
+                    StyledText {
+                        anchors.centerIn: parent
+                        visible: !procScroll.count
+                        text: Procs.list.length ? "No matching processes" : "Sampling processes…"
+                        color: Theme.inkDim
+                    }
+
                     model: ScriptModel {
                         values: Procs.filtered.slice(0, 300)
                         objectProp: "pid"
@@ -389,8 +339,8 @@ Panel {
                         readonly property real killW: 34
 
                         width: procScroll.width
-                        height: 34
-                        radius: 8
+                        height: 42
+                        radius: 11
                         color: "transparent"
 
                         StateLayer {
@@ -405,29 +355,35 @@ Panel {
                             anchors.leftMargin: 4
                             anchors.rightMargin: 4
 
+                            ProcessBadge {
+                                processName: prow.modelData.name
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Item { width: 10; height: 1 }
                             Column {
-                                width: prow.width - prow.pidW - prow.userW - prow.cpuW - prow.memW - prow.killW - 8
+                                width: prow.width - 38 - prow.pidW - prow.userW - prow.cpuW - prow.memW - prow.killW - 8
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 0
 
                                 StyledText {
-                                    width: parent.width
+                                    width: parent.width - 16
                                     text: prow.modelData.name
-                                    font.pixelSize: 12
+                                    font.pixelSize: 13
                                     font.weight: Font.DemiBold
                                     elide: Text.ElideRight
                                 }
                                 StyledText {
-                                    width: parent.width
-                                    text: prow.modelData.cmd
-                                    color: Theme.base03
-                                    font.pixelSize: 9
+                                    width: parent.width - 16
+                                    text: prow.modelData.cmd.replace(/\/nix\/store\/[a-z0-9]{32}-/g, "…/")
+                                    color: Theme.inkDim
+                                    font.pixelSize: 11
                                     elide: Text.ElideRight
                                 }
                             }
                             StyledText {
                                 width: prow.pidW
                                 anchors.verticalCenter: parent.verticalCenter
+                                leftPadding: 8
                                 text: prow.modelData.pid
                                 color: Theme.inkDim
                                 font.family: Theme.fontMono
@@ -436,6 +392,7 @@ Panel {
                             StyledText {
                                 width: prow.userW
                                 anchors.verticalCenter: parent.verticalCenter
+                                leftPadding: 8
                                 text: prow.modelData.user
                                 color: Theme.inkDim
                                 font.pixelSize: 11
@@ -505,16 +462,16 @@ Panel {
                     StyledText {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
-                        text: Procs.loading ? "Sampling…" : "Updated every 3s · CPU is per-core"
-                        color: Theme.base03
-                        font.pixelSize: 10
+                        text: "100% CPU = one thread   ·   Refreshes every 3s   ·   Up " + Sys.formatUptime()
+                        color: Theme.inkDim
+                        font.pixelSize: 11
                     }
                     StyledText {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        text: Procs.filtered.length > 300 ? "showing top 300" : ""
-                        color: Theme.base03
-                        font.pixelSize: 10
+                        text: Procs.filtered.length > 300 ? "Showing top 300" : ""
+                        color: Theme.inkDim
+                        font.pixelSize: 11
                     }
                 }
             }

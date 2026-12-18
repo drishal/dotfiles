@@ -78,6 +78,8 @@ Singleton {
                 return b.rssKb - a.rssKb;
             if (by === "pid")
                 return a.pid - b.pid;
+            if (by === "user")
+                return a.user.localeCompare(b.user);
             if (by === "name")
                 return a.name.localeCompare(b.name);
             return b.cpu - a.cpu;
@@ -101,22 +103,35 @@ Singleton {
         command: ["bash", "-c", `
 d="\${XDG_RUNTIME_DIR:-/tmp}/quickshell-procs"
 mkdir -p "$d"
-jiffies() { awk '/^cpu /{s=0;for(i=2;i<=NF;i++)s+=$i;print s;exit}' /proc/stat; }
+jiffies() { awk '/^cpu /{s=0;for(i=2;i<=9;i++)s+=$i;printf "%.0f",s;exit}' /proc/stat; }
 # utime+stime live after the last ") " — a comm containing spaces or parens
 # would shift plain field indices.
-snap() { awk '{n=split($0,a,") ");split(a[n],f," ");print $1" "f[12]+f[13]}' /proc/[0-9]*/stat 2>/dev/null; }
+# A process can exit between globbing and open. Skip only that file.
+snap() {
+  awk 'BEGIN {
+    for (i=1; i<ARGC; i++) {
+      path=ARGV[i]
+      if ((getline < path) > 0) {
+        n=split($0,a,") "); split(a[n],f," ")
+        print $1, f[12]+f[13], f[20]
+      }
+      close(path)
+    }
+    exit
+  }' /proc/[0-9]*/stat
+}
 t1=$(jiffies); snap > "$d/a"
 sleep 0.4
 t2=$(jiffies); snap > "$d/b"
 ps -eo pid=,user=,rss=,args= 2>/dev/null > "$d/p"
 dt=$((t2-t1)); [ "$dt" -le 0 ] && dt=1
 awk -v dt="$dt" -v nc="$(nproc)" '
-  FILENAME ~ /a$/ { a[$1]=$2; next }
-  FILENAME ~ /b$/ { b[$1]=$2; next }
+  FILENAME ~ /a$/ { a[$1]=$2; birth[$1]=$3; next }
+  FILENAME ~ /b$/ { if (($1 in a) && birth[$1]==$3) b[$1]=$2; next }
   {
     pid=$1; usr=$2; rss=$3;
     $1=""; $2=""; $3=""; sub(/^ +/, "");
-    d = b[pid] - a[pid]; if (d < 0 || b[pid] == "") d = 0;
+    d = (pid in b) ? b[pid] - a[pid] : 0; if (d < 0) d = 0;
     printf "%s\\t%.1f\\t%s\\t%s\\t%s\\n", pid, d*100*nc/dt, rss, usr, $0;
   }' "$d/a" "$d/b" "$d/p"
 `]
@@ -145,7 +160,7 @@ awk -v dt="$dt" -v nc="$(nproc)" '
                         name: name
                     });
                 }
-                root.list = out;
+                root.list = root.refs > 0 ? out : [];
                 root.loading = false;
             }
         }
