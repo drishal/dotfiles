@@ -11,7 +11,6 @@
     devenv
     cowsay
     emacs-lsp-booster
-    inputs.ytm-rs.packages.${pkgs.stdenv.hostPlatform.system}.ytm-rs
     fd
     fzf
     ispell
