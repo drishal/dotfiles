@@ -57,10 +57,10 @@ ClippingRectangle {
         Players.removeArtRef()
 
     implicitHeight: content.implicitHeight + 28
-    radius: Theme.radiusSm
+    radius: 19
     color: Theme.card
     border.width: 1
-    border.color: Theme.base02
+    border.color: Qt.alpha(root.accent, 0.25)
 
     ColorQuantizer {
         id: quant
@@ -103,11 +103,11 @@ ClippingRectangle {
         gradient: Gradient {
             GradientStop {
                 position: 0
-                color: Qt.rgba(Theme.card.r, Theme.card.g, Theme.card.b, 0.45)
+                color: Qt.alpha(Qt.tint(Theme.card, Qt.alpha(root.accent, 0.18)), 0.77)
             }
             GradientStop {
                 position: 1
-                color: Qt.rgba(Theme.card.r, Theme.card.g, Theme.card.b, 0.75)
+                color: Qt.alpha(Theme.card, 0.89)
             }
         }
     }
@@ -184,7 +184,7 @@ ClippingRectangle {
         width: size
         height: size
         radius: size / 2
-        color: lit ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.18) : "transparent"
+        color: Qt.alpha(root.accent, lit ? 0.22 : 0.085)
         opacity: enabledState ? 1 : 0.35
         scale: tbState.pressed ? 0.88 : 1
 
@@ -220,22 +220,83 @@ ClippingRectangle {
         // ── art + titles + source badge ──
         Item {
             width: parent.width
-            height: 56
+            height: 76
+
+            // The record slips back into its sleeve when playback pauses.
+            Rectangle {
+                id: record
+                width: 72
+                height: 72
+                radius: 36
+                y: 2
+                x: root.playing ? 26 : 7
+                color: Qt.darker(Theme.island, 1.4)
+                border.width: 1
+                border.color: Qt.alpha(root.accent, 0.35)
+                Behavior on x { Anim { type: Anim.SlowSpatial } }
+                FrameAnimation {
+                    running: root.live && root.playing && record.visible
+                    onTriggered: record.rotation = (record.rotation + 38 * Math.min(frameTime, 0.05)) % 360
+                }
+                Repeater {
+                    model: 5
+                    Rectangle {
+                        required property int index
+                        anchors.centerIn: parent
+                        width: 64 - 6 * index
+                        height: width
+                        radius: width / 2
+                        color: "transparent"
+                        border.width: 1
+                        border.color: Qt.alpha(root.accent, 0.18)
+                    }
+                }
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 32
+                    height: 32
+                    radius: 16
+                    color: root.accent
+                }
+                Repeater {
+                    model: 2
+                    Item {
+                        required property int index
+                        anchors.fill: parent
+                        rotation: index * 180
+                        Rectangle {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: 3
+                            width: 6
+                            height: 15
+                            radius: 3
+                            color: Qt.alpha(root.accent, 0.32)
+                        }
+                    }
+                }
+            }
 
             ClippingRectangle {
                 id: cover
-
-                width: 56
-                height: 56
-                radius: 12
-                color: Theme.base02
-
+                width: 76
+                height: 76
+                radius: 14
+                color: Theme.island
+                PolarShape {
+                    anchors.centerIn: parent
+                    width: 56
+                    height: 56
+                    visible: coverImg.status !== Image.Ready
+                    fillColor: Qt.alpha(root.accent, 0.17)
+                    lobes: 9
+                    rotation: record.rotation
+                }
                 StyledIcon {
                     anchors.centerIn: parent
                     visible: coverImg.status !== Image.Ready
                     text: "󰝚"
-                    font.pixelSize: 24
-                    color: Theme.inkDim
+                    font.pixelSize: 26
+                    color: root.accent
                 }
                 Image {
                     id: coverImg
@@ -244,8 +305,8 @@ ClippingRectangle {
                     source: root.art
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
-                    sourceSize.width: 112
-                    sourceSize.height: 112
+                    sourceSize.width: 152
+                    sourceSize.height: 152
                     opacity: status === Image.Ready ? 1 : 0
 
                     Behavior on opacity {
@@ -265,24 +326,33 @@ ClippingRectangle {
             }
 
             Column {
-                anchors.left: cover.right
-                anchors.leftMargin: 12
+                anchors.left: record.right
+                anchors.leftMargin: 13
                 anchors.right: badge.left
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 3
 
+                StyledText {
+                    text: outState.containsMouse ? "AUDIO OUTPUT" : root.playing ? "NOW PLAYING" : "PAUSED"
+                    color: root.accent
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1.2
+                    font.pixelSize: 10
+                }
                 ScrollingText {
                     width: parent.width
                     text: root.player ? (root.player.trackTitle || "Unknown") : ""
-                    color: Theme.base07
-                    font.pixelSize: 15
+                    color: Theme.ink
+                    font.pixelSize: 17
                     font.weight: Font.DemiBold
                     active: root.live
                 }
                 FadeText {
                     width: parent.width
                     text: {
+                        if (outState.containsMouse && output.label)
+                            return output.label;
                         const p = root.player;
                         if (!p)
                             return "";
@@ -556,47 +626,16 @@ ClippingRectangle {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 height: 34
-                width: outState.containsMouse && label !== "" ? Math.min(150, outRow.implicitWidth + 22) : 34
+                width: 34
                 radius: 17
-                color: outState.containsMouse ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.18) : "transparent"
+                color: Qt.alpha(root.accent, outState.containsMouse ? 0.18 : 0.085)
                 clip: true
 
-                Behavior on width {
-                    Anim {
-                        type: Anim.DefaultSpatial
-                    }
-                }
-
-                Row {
-                    id: outRow
-
-                    anchors.right: parent.right
-                    anchors.rightMargin: 9
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 6
-                    layoutDirection: Qt.RightToLeft
-
-                    StyledIcon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: output.kind === "bt" ? "󰂰" : output.kind === "hdmi" ? "󰍹" : output.kind === "phones" ? "󰋋" : "󰓃"
-                        font.pixelSize: 17
-                        color: outState.containsMouse ? root.accent : Theme.ink
-                    }
-                    StyledText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, 150 - 22 - 23)
-                        text: output.label
-                        color: Theme.ink
-                        font.pixelSize: 11
-                        elide: Text.ElideRight
-                        opacity: outState.containsMouse ? 1 : 0
-
-                        Behavior on opacity {
-                            Anim {
-                                type: Anim.FastEffects
-                            }
-                        }
-                    }
+                StyledIcon {
+                    anchors.centerIn: parent
+                    text: output.kind === "bt" ? "󰂰" : output.kind === "hdmi" ? "󰍹" : output.kind === "phones" ? "󰋋" : "󰓃"
+                    font.pixelSize: 17
+                    color: outState.containsMouse ? root.accent : Theme.ink
                 }
                 StateLayer {
                     id: outState

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtCore
 import Quickshell
 import Quickshell.Bluetooth
 import Quickshell.Widgets
@@ -22,7 +23,7 @@ Panel {
     keyboard: true
     slideFrom: Qt.TopEdge
 
-    width: 404
+    width: 420
     height: card.implicitHeight
 
     // Inline detail panel below the tiles ("" = collapsed), DMS-style.
@@ -46,6 +47,7 @@ Panel {
     component Tile: StyledRect {
         id: tile
 
+        property color tint: Theme.accent
         property string glyph
         property string title
         property string subtitle
@@ -54,10 +56,9 @@ Panel {
         property bool expanded: false
         signal clicked
 
-        implicitHeight: 50
-        // M3 Expressive toggle: rounds off when on, squishes while pressed.
-        radius: on ? height / 2 : Theme.radiusSm
-        color: on ? Theme.accent : Theme.card
+        implicitHeight: 60
+        radius: on ? 21 : 16
+        color: on ? Qt.tint(Theme.card, Qt.alpha(tint, 0.16)) : Theme.card
         scale: tileState.pressed ? 0.95 : 1
 
         Behavior on radius {
@@ -77,40 +78,51 @@ Panel {
             anchors.rightMargin: 11
             spacing: 0
 
-            StyledIcon {
+            StyledRect {
                 anchors.verticalCenter: parent.verticalCenter
-                width: 26
-                text: tile.glyph
-                font.pixelSize: 17
-                color: tile.on ? Theme.accentInk : Theme.ink
+                width: 36
+                height: 36
+                radius: tile.on ? 13 : 18
+                color: tile.on ? tile.tint : Qt.alpha(Theme.ink, 0.07)
+                Behavior on radius { Anim { type: Anim.DefaultSpatial } }
+                StyledIcon {
+                    anchors.centerIn: parent
+                    inkCentered: true
+                    text: tile.glyph
+                    font.pixelSize: 18
+                    color: tile.on ? Theme.accentInk : Theme.inkDim
+                    rotation: tileState.pressed ? -12 : 0
+                    Behavior on rotation { Anim { type: Anim.DefaultSpatial } }
+                }
             }
+            Item { width: 10; height: 1 }
             Column {
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 26 - (tile.chevron ? 18 : 0)
+                width: parent.width - 46 - (tile.chevron ? 16 : 0)
                 spacing: 0
 
                 StyledText {
                     width: parent.width
                     text: tile.title
-                    color: tile.on ? Theme.accentInk : Theme.ink
-                    font.pixelSize: 12
+                    color: Theme.ink
+                    font.pixelSize: 13
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
                 StyledText {
                     width: parent.width
                     text: tile.subtitle
-                    color: tile.on ? Theme.accentInk : Theme.inkDim
-                    font.pixelSize: 10
+                    color: tile.on ? tile.tint : Theme.inkDim
+                    font.pixelSize: 11
                     elide: Text.ElideRight
                 }
             }
             StyledIcon {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: tile.chevron
-                width: tile.chevron ? 18 : 0
+                width: tile.chevron ? 16 : 0
                 text: "󰅂"
-                color: tile.on ? Theme.accentInk : Theme.inkDim
+                color: tile.on ? tile.tint : Theme.inkDim
                 rotation: tile.expanded ? 90 : 0
 
                 Behavior on rotation {
@@ -123,7 +135,7 @@ Panel {
         StateLayer {
             id: tileState
 
-            color: tile.on ? Theme.accentInk : Theme.ink
+            color: Theme.ink
             onClicked: tile.clicked()
         }
     }
@@ -166,54 +178,66 @@ Panel {
 
         property color fill: Theme.accent
         property string knob
-        property alias knobBtn: knobBtn
+        property bool interactiveIcon: false
         signal knobClicked
-
         from: 0
         to: 1
-
-        background: Item {
+        leftPadding: 48
+        rightPadding: 49
+        background: StyledRect {
+            radius: height / 2
+            color: Qt.tint(Theme.card, Qt.alpha(s.fill, 0.055))
             StyledRect {
-                x: s.knobBtn.width + 10
-                y: s.height / 2 - 3
-                width: s.availableWidth - s.knobBtn.width - 10
-                height: 6
-                radius: 999
-                color: Theme.base02
-
+                x: s.leftPadding
+                anchors.verticalCenter: parent.verticalCenter
+                width: s.availableWidth
+                height: 10
+                radius: 5
+                color: Qt.alpha(s.fill, 0.18)
                 StyledRect {
-                    width: s.visualPosition * parent.width
+                    width: (parent.width - s.handle.width) * s.visualPosition + s.handle.width / 2
                     height: parent.height
-                    radius: 999
+                    radius: 5
                     color: s.fill
                 }
             }
+            StyledText {
+                anchors.right: parent.right
+                anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                text: Math.round(s.value * 100) + "%"
+                color: s.fill
+                font.pixelSize: 11
+                font.weight: Font.DemiBold
+            }
         }
         handle: StyledRect {
-            x: knobBtn.width + 10 + s.visualPosition * (s.availableWidth - knobBtn.width - 10 - width)
-            y: s.height / 2 - height / 2
-            width: 14
-            height: 14
-            radius: 999
-            color: Theme.base07
+            x: s.leftPadding + s.visualPosition * (s.availableWidth - width)
+            y: (s.height - height) / 2
+            width: 7
+            height: s.pressed ? 26 : 20
+            radius: 4
+            color: s.fill
+            border.color: Theme.card
+            border.width: 1
+            Behavior on height { Anim { type: Anim.FastSpatial } }
         }
-
         StyledRect {
-            id: knobBtn
-
-            width: 34
-            height: 34
-            radius: 999
+            x: 3
+            width: s.height - 6
+            height: width
+            radius: width / 2
             anchors.verticalCenter: parent.verticalCenter
-            color: Theme.card
-
+            color: Qt.alpha(s.fill, 0.12)
             StyledIcon {
                 anchors.centerIn: parent
+                inkCentered: true
                 text: s.knob
-                color: Theme.ink
-                font.pixelSize: 15
+                color: s.fill
+                font.pixelSize: 16
             }
             StateLayer {
+                disabled: !s.interactiveIcon
                 onClicked: s.knobClicked()
             }
         }
@@ -271,30 +295,46 @@ Panel {
                     spacing: 9
                     height: 38
 
-                    // ClippingRectangle clips children to the rounded shape, so
-                    // the .face image is masked to a proper circle.
                     ClippingRectangle {
-                        width: 34
-                        height: 34
-                        radius: width / 2
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: Theme.base02
-                        border.width: 1
-                        border.color: Theme.accent
-
-                        Image {
+                        width: 38
+                        height: 38
+                        radius: 19
+                        color: Qt.alpha(Theme.accent, 0.12)
+                        PolarShape {
                             anchors.fill: parent
-                            source: Quickshell.env("HOME") + "/.face"
+                            fillColor: Theme.accent
+                            visible: avatar.status !== Image.Ready
+                            rotation: win.shown ? 36 : 0
+                            Behavior on rotation { Anim { type: Anim.SlowSpatial } }
+                        }
+                        StyledText {
+                            anchors.centerIn: parent
+                            text: (Quickshell.env("USER") || "user").charAt(0).toUpperCase()
+                            font.pixelSize: 17
+                            font.weight: Font.Bold
+                            color: Theme.accentInk
+                            visible: avatar.status !== Image.Ready
+                        }
+                        Image {
+                            id: avatar
+                            anchors.fill: parent
+                            source: StandardPaths.locate(StandardPaths.HomeLocation, ".face")
                             fillMode: Image.PreserveAspectCrop
-                            sourceSize.width: 76
-                            sourceSize.height: 76
-                            visible: status === Image.Ready
+                            sourceSize: Qt.size(76, 76)
                         }
                     }
-                    StyledText {
+                    Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: Quickshell.env("USER") || "user"
-                        font.weight: Font.DemiBold
+                        StyledText {
+                            text: "Quick settings"
+                            font.weight: Font.Bold
+                            font.pixelSize: 17
+                        }
+                        StyledText {
+                            text: (Quickshell.env("USER") || "user") + "   ·   Up " + Sys.formatUptime()
+                            color: Theme.inkDim
+                            font.pixelSize: 11
+                        }
                     }
                 }
                 Row {
@@ -319,13 +359,6 @@ Panel {
                         onClicked: Popups.toggle("powermenu", win.screenName)
                     }
                 }
-            }
-
-            StyledText {
-                text: "Quick Controls"
-                color: Theme.inkDim
-                font.pixelSize: 11
-                font.weight: Font.DemiBold
             }
 
             // ── tiles ──
@@ -356,6 +389,7 @@ Panel {
                     Tile {
                         width: tiles.tw
                         glyph: "󰂯"
+                        tint: Theme.base0E
                         title: "Bluetooth"
                         subtitle: {
                             if (!win.adapter || !win.adapter.enabled)
@@ -383,6 +417,7 @@ Panel {
                     Tile {
                         width: tiles.tw
                         glyph: "󰀝"
+                        tint: Theme.base09
                         title: "Airplane"
                         subtitle: Radios.airplaneOn ? "On" : "Off"
                         on: Radios.airplaneOn
@@ -395,6 +430,7 @@ Panel {
 
                         width: tiles.tw
                         glyph: micMuted ? "󰍭" : "󰍬"
+                        tint: Theme.base0B
                         title: "Microphone"
                         subtitle: micMuted ? "Muted" : "Active"
                         on: !micMuted
@@ -411,6 +447,7 @@ Panel {
                     Tile {
                         width: tiles.tw
                         glyph: "󰂛"
+                        tint: Theme.base0A
                         title: "Do Not Disturb"
                         subtitle: Notif.dnd ? "On" : "Off"
                         on: Notif.dnd
@@ -419,8 +456,9 @@ Panel {
                     Tile {
                         width: tiles.tw
                         glyph: Audio.muted ? "󰖁" : "󰕾"
+                        tint: Theme.base0C
                         title: "Volume"
-                        subtitle: Audio.percent + "%"
+                        subtitle: Audio.muted ? "Muted" : "Sound on"
                         on: !Audio.muted
                         onClicked: Audio.toggleMute()
                     }
@@ -430,27 +468,28 @@ Panel {
             // ── sliders ──
             ThemedSlider {
                 width: parent.width
-                height: 36
-                fill: Theme.accent
+                height: 42
+                fill: Audio.muted ? Theme.inkDim : Theme.base0C
                 knob: Audio.muted ? "󰖁" : "󰕾"
                 value: Audio.volume
                 onMoved: Audio.setVolume(value)
+                interactiveIcon: true
                 onKnobClicked: Audio.toggleMute()
             }
             // Moves every screen together; with more than one, the chevron
             // drops down a slider per monitor.
             Item {
                 width: parent.width
-                height: 36
+                height: 42
                 visible: Brightness.available
 
                 readonly property bool multi: Brightness.all.length > 1
 
                 ThemedSlider {
                     width: parent.width - (parent.multi ? 42 : 0)
-                    height: 36
+                    height: 42
                     fill: Theme.base0A
-                    knob: "󰃢"
+                    knob: "󰃠"
                     value: Brightness.value
                     onMoved: Brightness.set(value)
                 }
@@ -514,7 +553,7 @@ Panel {
                             }
                             ThemedSlider {
                                 width: parent.width - 42
-                                height: 32
+                                height: 38
                                 fill: Theme.base0A
                                 knob: screenRow.modelData.kind === "backlight" ? "󰌢" : "󰍹"
                                 value: screenRow.modelData.value
