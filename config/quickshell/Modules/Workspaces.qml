@@ -17,9 +17,11 @@ Item {
 
     required property string screenName
 
-    readonly property int slotW: 26
-    readonly property int slotGap: 6
-    readonly property int pitch: slotW + slotGap
+    required property real maxWidth
+    readonly property int pitch: 26
+    readonly property int extra: 10
+    readonly property int count: Math.min(slots.length, Math.max(1, Math.floor((maxWidth - extra - 4) / pitch)))
+    readonly property int first: Math.min(slots.length - count, Math.max(0, activeIdx - Math.floor(count / 2)))
 
     // Hyprland only keeps a workspace alive while it holds windows or is
     // focused, so everything it reports here is worth a slot. Special
@@ -33,62 +35,36 @@ Item {
         return -1;
     }
 
-    implicitWidth: Math.max(row.implicitWidth, 1)
-    implicitHeight: 22
+    implicitWidth: slots.length ? Math.min(maxWidth, count * pitch + extra + 4) : 0
+    implicitHeight: 24
+    clip: true
 
-    // One pill behind the row — every slot is occupied, bar the focused one
-    // when it is empty, and the accent indicator covers that anyway.
     StyledRect {
-        width: Math.max(0, root.slots.length - 1) * root.pitch + root.slotW
-        height: 20
-        radius: 8
-        visible: root.slots.length > 0
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.fill: parent
+        radius: height / 2
         color: Theme.base01
-
-        Behavior on width {
-            Anim {
-                type: Anim.Emphasized
-            }
-        }
     }
 
-    // active indicator with a trailing stretch
-    StyledRect {
-        id: pill
+    Item {
+        readonly property int selected: Math.max(0, root.activeIdx) * root.pitch
+        x: 2 - root.first * root.pitch
+        width: root.slots.length * root.pitch + root.extra
+        height: root.height
+        Behavior on x { Anim { type: Anim.DefaultEffects } }
 
-        // Leading edge leads on the way there, trailing edge lags behind, so
-        // the pill elongates mid-move. Equal targets, different durations.
-        property real leading: Math.max(0, root.activeIdx) * root.pitch
-        property real trailing: Math.max(0, root.activeIdx) * root.pitch
-
-        visible: root.activeIdx >= 0
-        x: Math.min(leading, trailing)
-        width: Math.abs(leading - trailing) + root.slotW
-        height: 20
-        radius: 8
-        color: Theme.accent
-        anchors.verticalCenter: parent.verticalCenter
-
-        Behavior on leading {
-            Anim {
-                type: Anim.Emphasized
-                duration: Theme.animDurations[Anim.EmphasizedSmall]
-            }
+        StyledRect {
+            property real leading: parent.selected
+            property real trailing: parent.selected
+            visible: root.activeIdx >= 0
+            x: Math.min(leading, trailing)
+            width: Math.abs(leading - trailing) + root.pitch + root.extra
+            height: 20
+            radius: 10
+            color: Theme.accent
+            anchors.verticalCenter: parent.verticalCenter
+            Behavior on leading { Anim { type: Anim.FastSpatial } }
+            Behavior on trailing { Anim { type: Anim.DefaultSpatial } }
         }
-        Behavior on trailing {
-            Anim {
-                type: Anim.Emphasized
-                duration: Theme.animDurations[Anim.EmphasizedSmall] * 2
-            }
-        }
-    }
-
-    Row {
-        id: row
-
-        spacing: root.slotGap
-        anchors.verticalCenter: parent.verticalCenter
 
         Repeater {
             model: ScriptModel {
@@ -103,15 +79,24 @@ Item {
                 readonly property bool active: modelData?.active ?? false
                 readonly property bool isUrgent: modelData?.urgent ?? false
 
-                width: root.slotW
+                required property int index
+                x: index * root.pitch + (root.activeIdx >= 0 && index > root.activeIdx ? root.extra : 0)
+                y: 2
+                width: root.pitch + (active ? root.extra : 0)
+                Behavior on x { Anim { type: Anim.FastEffects } }
+                Behavior on width { Anim { type: Anim.FastEffects } }
                 height: 20
-                radius: 8
+                radius: 10
                 // The pills behind paint occupied and active; only urgent needs
                 // its own surface here.
                 color: !active && isUrgent ? Theme.alertBg : "transparent"
 
                 StyledText {
                     anchors.centerIn: parent
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    font.weight: slot.active ? Font.Bold : Font.Medium
                     text: slot.modelData?.name ?? ""
                     color: {
                         if (slot.active)

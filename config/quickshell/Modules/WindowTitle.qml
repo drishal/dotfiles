@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Quickshell
 import Quickshell.Wayland
 import qs.Common
 
@@ -11,7 +12,12 @@ Item {
     id: root
 
     property real maxWidth: 370
-    property real leftPadding: 10
+    readonly property string appId: toplevel?.appId ?? ""
+    readonly property var entry: appId ? DesktopEntries.heuristicLookup(appId === "zen" ? "zen-beta" : appId) : null
+    readonly property string appName: entry?.name || appId.split(".").pop()
+    readonly property bool showName: appName !== "" && maxWidth >= 180
+    readonly property bool showTitle: maxWidth >= 92 && !(showName && title === appName)
+    readonly property int leftPadding: showName ? 34 + nameLabel.width : 26
     property color color: Theme.inkDim
     readonly property real rise: 12
 
@@ -24,7 +30,7 @@ Item {
     // 0 right after a swap, 1 settled.
     property real roll: 1
 
-    readonly property real targetW: current === "" ? 0 : Math.min(now.textWidth + leftPadding, maxWidth)
+    readonly property real targetW: current === "" ? 0 : Math.min((showTitle ? now.textWidth : 0) + leftPadding, maxWidth)
     readonly property bool settled: spring.settled && roll >= 1
 
     // Few characters changed in one place, and at least twice as many kept.
@@ -67,7 +73,9 @@ Item {
         spring.settle();
     }
 
-    implicitWidth: Math.max(0, spring.w)
+    clip: true
+    visible: maxWidth >= 20
+    implicitWidth: Math.min(maxWidth, Math.max(0, spring.w))
     implicitHeight: 22
 
     // Just under critical: quick, without going past.
@@ -78,12 +86,38 @@ Item {
         damping: 36
     }
 
+    Image {
+        id: icon
+        x: 3
+        anchors.verticalCenter: parent.verticalCenter
+        width: 16
+        height: 16
+        sourceSize: Qt.size(16, 16)
+        source: root.appId ? Quickshell.iconPath(root.entry?.icon || root.appId, true) : ""
+    }
+    StyledIcon {
+        anchors.centerIn: icon
+        visible: icon.status !== Image.Ready
+        text: "󰖯"
+    }
+    StyledText {
+        id: nameLabel
+        visible: root.showName
+        x: 26
+        anchors.verticalCenter: parent.verticalCenter
+        width: Math.min(implicitWidth, 108)
+        elide: Text.ElideRight
+        font.weight: Font.DemiBold
+        text: root.appName
+    }
+
     ScrollingText {
         id: now
 
         anchors.verticalCenter: parent.verticalCenter
-        width: root.width
-        leftPadding: root.leftPadding
+        visible: root.showTitle
+        x: root.leftPadding
+        width: Math.max(0, root.width - x)
         text: root.current
         color: root.color
         active: root.settled
@@ -93,13 +127,11 @@ Item {
         }
     }
 
-    // The outgoing title keeps its own width and lies over its neighbours
-    // until it has gone.
     StyledText {
         anchors.verticalCenter: parent.verticalCenter
         x: root.leftPadding
-        width: Math.min(implicitWidth, root.maxWidth - root.leftPadding)
-        visible: root.roll < 1 && text !== ""
+        width: Math.max(0, root.width - x)
+        visible: root.showTitle && root.roll < 1 && text !== ""
         text: root.previous
         color: root.color
         elide: Text.ElideRight
