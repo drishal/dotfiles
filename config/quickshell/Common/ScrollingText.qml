@@ -3,8 +3,7 @@ import QtQuick
 import qs.Common
 
 // Marquee for text that outgrows its slot: holds at the start, creeps to the
-// end, holds, then runs back. Falls back to eliding when it fits, and stops
-// entirely when off-screen so an idle bar costs nothing.
+// end, holds, then runs back. Stops entirely when off-screen.
 Item {
     id: root
 
@@ -28,8 +27,15 @@ Item {
 
     readonly property int travelMs: Math.max(1, Math.round(maxOffset / pxPerMs))
 
-    onScrollingChanged: if (!scrolling)
-        offset = 0
+    function reset() {
+        offset = 0;
+        if (scrolling)
+            marquee.restart();
+    }
+
+    onTextChanged: reset()
+    onMaxOffsetChanged: reset()
+    onScrollingChanged: if (!scrolling) offset = 0
 
     clip: true
     implicitHeight: label.implicitHeight
@@ -38,15 +44,15 @@ Item {
         id: label
 
         anchors.verticalCenter: parent.verticalCenter
-        width: root.overflowing ? implicitWidth : root.width - root.leftPadding
+        // Clip only at the viewport. Qt can retain an elided layout after the slot grows.
         x: root.leftPadding - Math.round(root.offset)
         wrapMode: Text.NoWrap
-        elide: root.overflowing ? Text.ElideNone : Text.ElideRight
     }
 
     // Declarative rather than a per-frame JS callback: the animation driver
     // runs this in C++, so a long window title costs no script execution.
     SequentialAnimation {
+        id: marquee
         running: root.scrolling
         loops: Animation.Infinite
 
