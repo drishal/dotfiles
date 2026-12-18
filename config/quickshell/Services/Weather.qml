@@ -284,8 +284,8 @@ Singleton {
         id: proc
         command: {
             const cur = ["temperature_2m", "apparent_temperature", "relative_humidity_2m", "weathercode", "windspeed_10m", "winddirection_10m", "precipitation", "is_day", "uv_index", "cloud_cover"].join(",");
-            const hr = ["temperature_2m", "weathercode", "precipitation_probability"].join(",");
-            const url = "https://api.open-meteo.com/v1/forecast" + "?latitude=" + root.lat + "&longitude=" + root.lon + "&current=" + cur + "&hourly=" + hr + "&forecast_days=2&timezone=auto";
+            const hr = ["temperature_2m", "weathercode", "precipitation_probability", "is_day"].join(",");
+            const url = "https://api.open-meteo.com/v1/forecast" + "?latitude=" + root.lat + "&longitude=" + root.lon + "&current=" + cur + "&hourly=" + hr + "&daily=temperature_2m_max,temperature_2m_min&forecast_days=2&timezone=auto";
             return ["bash", "-c", "curl -s '" + url + "'"];
         }
         stdout: StdioCollector {
@@ -299,6 +299,8 @@ Singleton {
                     const c = j.current;
                     root.current = {
                         temp: Math.round(c.temperature_2m),
+                        high: Math.round(j.daily.temperature_2m_max[0]),
+                        low: Math.round(j.daily.temperature_2m_min[0]),
                         feelsLike: Math.round(c.apparent_temperature),
                         humidity: c.relative_humidity_2m,
                         windSpeed: Math.round(c.windspeed_10m),
@@ -316,6 +318,7 @@ Singleton {
                     for (let i = safeStart; i < safeStart + 5 && i < j.hourly.time.length; i++)
                         out.push({
                             time: j.hourly.time[i],
+                            isDay: j.hourly.is_day[i] === 1,
                             temp: Math.round(j.hourly.temperature_2m[i]),
                             weatherCode: j.hourly.weathercode[i],
                             precipProb: (j.hourly.precipitation_probability || [])[i] || 0
