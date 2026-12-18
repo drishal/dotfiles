@@ -174,7 +174,8 @@ Item {
             screenName: bar.screenName
             active: bar.active
             // Reserve the launcher and one active workspace even during a media transition.
-            room: Math.max(0, rightCluster.x - 104)
+            readonly property int reserved: 104
+            room: Math.max(0, rightCluster.x - reserved)
             onOpen: panel => bar.togglePanel(clockAnchor, panel)
         }
 
@@ -185,6 +186,14 @@ Item {
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             spacing: 5
+
+            // Budget from the other controls so the network label never measures itself.
+            readonly property real fixedWidth: (batteryCell.present ? batteryCell.width + spacing : 0)
+                + (bar.compact ? chevron.width + spacing : 0)
+                + (tray.items.length ? tray.width + spacing : 0)
+                + clipBtn.width + controls.width + 3 * spacing
+            readonly property real available: island.width - anchors.rightMargin - fixedWidth
+                - clockAnchor.reserved - clockAnchor.clockW - clockAnchor.timerWidth
 
             Cell {
                 id: batteryCell
@@ -211,6 +220,7 @@ Item {
             }
 
             IconButton {
+                id: chevron
                 visible: bar.compact
                 width: 22
                 glyph: "󰅁"
@@ -222,8 +232,9 @@ Item {
             Cell {
                 popout: "network"
                 panel: "dashboard"
-                readonly property bool showLabel: bar.statsExpanded && bar.width >= (batteryCell.present ? 660 : 620)
-                width: 28 + (showLabel ? Math.min(Math.ceil(netSize.advanceWidth) + 5, bar.width < 820 ? 62 : 126) : 0)
+                readonly property int labelRoom: Math.floor(rightCluster.available - statsCell.targetWidth - 28)
+                width: 28 + (bar.statsExpanded && labelRoom >= 40
+                    ? Math.min(Math.ceil(netSize.advanceWidth) + 5, labelRoom, 126) : 0)
                 TextMetrics {
                     id: netSize
                     font: netLabel.font
@@ -256,7 +267,8 @@ Item {
                 id: statsCell
                 popout: "stats"
                 panel: "processes"
-                width: bar.statsExpanded ? (bar.width >= 580 ? 134 : 65) : 28
+                readonly property int targetWidth: !bar.statsExpanded ? 28 : rightCluster.available >= 162 ? 134 : 65
+                width: targetWidth
                 Behavior on width { Anim { type: Anim.DefaultEffects } }
                 StyledIcon {
                     anchors.verticalCenter: parent.verticalCenter
@@ -369,6 +381,7 @@ Item {
             }
 
             StyledRect {
+                id: controls
                 width: 56
                 height: 24
                 radius: 12

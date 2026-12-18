@@ -18,8 +18,9 @@ Item {
     readonly property bool playing: player?.playbackState === MprisPlaybackState.Playing
     readonly property bool media: playing || (!!player && Popups.isOpen("activities", screenName))
     readonly property bool live: active && !LockState.locked
-    readonly property bool timed: Activities.remaining > 0 && room >= 164
-    readonly property real extra: timed ? 84 : 0
+    readonly property int timerWidth: Activities.remaining > 0 ? 84 : 0
+    readonly property bool timed: timerWidth > 0 && room >= clockW + timerWidth
+    readonly property real extra: timed ? timerWidth : 0
     readonly property bool capable: live && room >= 255 + extra
     property string level: ""
     readonly property bool volume: level === "volume"
@@ -32,7 +33,7 @@ Item {
             if (Activities.task) return "task";
             if (media) return "media";
         }
-        return timed || room < 142 ? "compact" : "date";
+        return timed || room < clockW + date.implicitWidth + 16 ? "compact" : "date";
     }
     readonly property bool meter: mode === "volume" || mode === "brightness"
     readonly property bool expanded: mode !== "date" && mode !== "compact"
