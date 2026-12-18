@@ -81,7 +81,6 @@
      };
    }))
     brightnessctl
-    bridge-utils
     bubblewrap
     cabextract
     cachix
