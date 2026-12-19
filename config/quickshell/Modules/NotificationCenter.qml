@@ -290,7 +290,7 @@ Panel {
                                 // 0 and removal shrinks it, so the rows below follow the
                                 // card's edge frame by frame instead of a separate transition.
                                 property real reveal: 1
-                                readonly property real fullHeight: ncard.implicitHeight + nlistScroll.gap
+                                readonly property real fullHeight: ncard.implicitHeight + ncard.peek + nlistScroll.gap
                                 width: nlistScroll.width - 4
                                 height: fullHeight * reveal
                                 clip: reveal < 1
@@ -334,6 +334,7 @@ Panel {
                                 readonly property var group: modelData ? (win.grouping.heads.get(modelData) ?? null) : null
                                 property bool expanded: false
                                 readonly property bool isHead: group !== null && group.count > 1
+                                readonly property int peek: isHead && group.folded ? 5 : 0
                                 width: parent.width
                                 height: implicitHeight
                                 radius: 12
@@ -342,15 +343,14 @@ Panel {
                                 border.color: Theme.base08
                                 implicitHeight: ncontent.implicitHeight + 18 + groupHeader.height
 
-                                // The next card of a folded group, peeking out
-                                // from underneath (fits in the row's gap).
+                                // The next card of a folded group peeks out below the head.
                                 StyledRect {
                                     z: -1
-                                    visible: ncard.isHead && ncard.group.folded
+                                    visible: ncard.peek > 0
                                     x: 10
                                     y: ncard.height - 8
                                     width: ncard.width - 20
-                                    height: 13
+                                    height: 8 + ncard.peek
                                     radius: 8
                                     color: "transparent"
                                     border.width: 1
@@ -540,7 +540,9 @@ Panel {
                                         id: thumbnail
                                         width: 36
                                         height: 36
-                                        visible: status === Image.Ready
+                                        // Reserve the avatar column before loading can change line wrapping.
+                                        readonly property bool reserved: !!ncard.n?.image && status !== Image.Error
+                                        visible: reserved
                                         source: ncard.n ? ncard.n.image || "" : ""
                                         sourceSize.width: 72
                                         sourceSize.height: 72
@@ -548,7 +550,7 @@ Panel {
                                     }
 
                                     Column {
-                                        width: ncard.width - 24 - (thumbnail.status === Image.Ready ? thumbnail.width + ncontent.spacing : 0)
+                                        width: ncard.width - 24 - (thumbnail.reserved ? thumbnail.width + ncontent.spacing : 0)
                                         spacing: 3
                                         Row {
                                             width: parent.width
