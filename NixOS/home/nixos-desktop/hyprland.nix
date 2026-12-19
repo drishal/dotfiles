@@ -52,6 +52,8 @@ let
     esac
 
     mkdir -p "$(dirname ${monitorLuaFile})"
+    exec 9>"$(dirname ${monitorLuaFile})/apply-profile.lock"
+    ${pkgs.util-linux}/bin/flock 9
     printf '%s\n%s\n' "$acer_lua" "$lg_lua" > ${monitorLuaFile}
 
     # Lua-parser Hyprland rejects `hyprctl keyword`; apply live via `eval`.
@@ -59,10 +61,10 @@ let
     ${hyprPackage}/bin/hyprctl eval "$lg_lua" >/dev/null
     sleep 0.3
 
-    # hyprpaper loses its surface when the Acer re-modesets; restart to repaint.
+    # Restart via Hyprland so hyprpaper lives outside hypr-monitor-watcher's cgroup.
     ${pkgs.procps}/bin/pkill -x hyprpaper || true
     sleep 0.2
-    setsid -f hyprpaper >/dev/null 2>&1 </dev/null
+    ${hyprPackage}/bin/hyprctl eval 'hl.exec_cmd("hyprpaper")' >/dev/null
   '';
 
   # ─── Manual toggle (Super+Shift+M) ──────────────────────────────────────
