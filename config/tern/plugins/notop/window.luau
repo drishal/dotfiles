@@ -6,7 +6,19 @@ html.lay-rail.tabs-v.tabs-auto {
 	background: var(--tv-bg);
 }
 html.lay-rail.tabs-v.tabs-auto #panel { background: var(--tv-bg); }
-html.lay-float { --tn-bar: max(28px, calc(32px * var(--tn-zoom, 1))); }
+html.lay-float {
+	--tn-bar: 0px;
+	--vt-room: 0px;
+}
+/* Vertical tabs live in the hover sidebar, not in a second strip above it. */
+html.lay-float.tabs-v.tabs-auto.tn-vt-out #tabbar {
+	transform: translateX(calc(0px - var(--vt-w)));
+	opacity: 0;
+	pointer-events: none;
+}
+html.lay-float.dense-compact :is(.tn-stage, .tp) {
+	top: 0;
+}
 
 /* Replace the broad working glow with one quiet border on a lone pane.
    It disappears while the pointer is elsewhere and remains on keyboard focus. */
@@ -25,13 +37,8 @@ html.lay-float { --tn-bar: max(28px, calc(32px * var(--tn-zoom, 1))); }
 	display: none;
 }
 
-/* The small side handle follows the same auto-hide behavior. */
+/* The centered 24 px pill is the hidden pane header's drag grip. */
 .tn-stage .tn-pane.lone:not(.pip, .glimpse) :is(.tn-grip, .tn-hb) {
-	opacity: 0;
-	transition: opacity 0.18s var(--out);
-}
-.tn-stage .tn-pane.lone:not(.pip, .glimpse):is(:hover, :focus-within) :is(.tn-grip, .tn-hb),
-.tn-stage .tn-pane.lone:not(.pip, .glimpse) :is(.tn-grip, .tn-hb):focus-visible {
-	opacity: 1;
+	display: none;
 }
 ]])
