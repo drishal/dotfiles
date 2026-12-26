@@ -20,6 +20,7 @@ local function command(id: string, title: string, icon: string, args: { string }
 	})
 end
 
+command("open", "NH: Open", "box", {})
 command("switch", "NH: Switch NixOS", "play", { "os", "switch" })
 command("build", "NH: Build NixOS", "box", { "os", "build" })
 command("boot", "NH: Boot NixOS", "download", { "os", "boot" })

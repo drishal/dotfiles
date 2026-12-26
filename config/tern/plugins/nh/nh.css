@@ -1,0 +1,38 @@
+.nh-surface {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.nh-surface .nh-header {
+  --nh-color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--l2);
+  border-left: 3px solid var(--nh-color);
+  border-radius: 8px;
+  background: linear-gradient(105deg, color-mix(in srgb, var(--nh-color) 9%, var(--card)), var(--card) 75%);
+}
+.nh-surface .nh-error { --nh-color: var(--bad); }
+.nh-surface .nh-success { --nh-color: var(--ok); }
+.nh-surface .nh-warning { --nh-color: var(--warn, var(--accent)); }
+.nh-heading { min-width: 0; flex: 1 1 16ch; }
+.nh-command {
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--t1);
+  overflow-wrap: anywhere;
+}
+.nh-badges, .nh-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.nh-badges { margin-top: 5px; }
