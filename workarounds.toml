@@ -1,0 +1,60 @@
+# Temporary nixpkgs fixes. Check with scripts/workarounds.py; rules are in AGENTS.md.
+#
+# pin:   taken from the nixpkgs-master input. `fix` is the nixpkgs commit that fixed it.
+# patch: fixed locally, nixpkgs master has no fix. `file` must contain `marker` while it exists.
+#        Give the nixpkgs `pr` that fixes it, or else a `path` to watch for commits newer than `seen`.
+
+[gnustep-base]
+kind = "pin"
+added = 2026-12-26
+why = "does not build with Clang 23"
+ref = "https://github.com/NixOS/nixpkgs/pull/607236"
+fix = "4b62218817f765e2df429936bfb870c226d7184d"
+undo = "remove it from the pkgs-master overlay in flake.nix"
+
+[mission-center]
+kind = "pin"
+added = 2026-12-26
+why = "build script tries to download nvtop inside the sandbox"
+ref = "https://github.com/NixOS/nixpkgs/issues/607214"
+fix = "4f79413b2afd45380d615fe650e8a817b022b5f1"
+undo = "remove it from the pkgs-master overlay in flake.nix"
+
+[python3]
+kind = "pin"
+added = 2026-12-26
+why = "the 3.14 docs do not build; the interpreter itself is unchanged"
+ref = "https://github.com/NixOS/nixpkgs/issues/607229"
+fix = "12ac6567e2f560b92811cf77a88b0ba1dd3b1688"
+undo = "change pkgs-master.python3 back to python3 in NixOS/hosts/common/packages.nix"
+
+[rquickshare]
+kind = "patch"
+added = 2026-12-26
+why = "bluer 0.17.3 does not compile with newer rustc"
+ref = "https://github.com/bluez/bluer/commit/dc03776df95813cf9409320a41c7e8775690ccce"
+path = "pkgs/by-name/rq/rquickshare"
+seen = "e91e36f9f2e60ea2f059a37a771b8319b2ace958"
+file = "NixOS/hosts/common/packages.nix"
+marker = "rquickshare.overrideAttrs"
+undo = "replace the overrideAttrs block with plain rquickshare in NixOS/hosts/common/packages.nix"
+
+[devenv]
+kind = "patch"
+added = 2026-12-26
+why = "its Nix 2.35 fork gets libgit2 2.0 from nixComponents_git and needs 1.x"
+ref = "https://github.com/NixOS/nixpkgs/issues/606560"
+pr = 606791
+file = "NixOS/home/common/core/packages.nix"
+marker = "devenv.override"
+undo = "replace the override block with plain devenv in NixOS/home/common/core/packages.nix"
+
+[pdfplumber]
+kind = "patch"
+added = 2026-12-26
+why = "its tests pull in tables, which fails its own tests with the newer c-blosc2"
+ref = "https://github.com/NixOS/nixpkgs/pull/607424"
+pr = 607424
+file = "NixOS/home/common/desktop/dms.nix"
+marker = "pdfplumber.overridePythonAttrs"
+undo = "replace the override block with plain pdfplumber in NixOS/home/common/desktop/dms.nix"

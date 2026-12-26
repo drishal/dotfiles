@@ -16,7 +16,10 @@
     # (~/.pi/agent/skills/pdf) and pi's `eval` tool.
     (python3.withPackages (ps: with ps; [
       pypdf
-      pdfplumber
+      # pandas-stubs is test-only and pulls in the broken tables; see workarounds.toml.
+      (pdfplumber.overridePythonAttrs (old: {
+        nativeCheckInputs = builtins.filter (p: p != pandas-stubs) old.nativeCheckInputs;
+      }))
       reportlab
       pdf2image
       pytesseract

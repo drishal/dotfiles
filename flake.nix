@@ -17,7 +17,8 @@
       url = "github:nixos/nixpkgs/nixos-unstable";
     };
 
-    nixpkgs-master.url = "github:NixOS/nixpkgs/9b7a014c9083e9d625b8300313f13b20d4043dca";
+    # What this pin is for: workarounds.toml. Pin a commit on master itself, never a PR commit.
+    nixpkgs-master.url = "github:NixOS/nixpkgs/6af5bc5b9a54f2c3c36e55f56430ff15d9fc0fbf";
 
     home-manager = {
       url = "github:nix-community/home-manager";
@@ -280,6 +281,7 @@
               nixpkgs.overlays = [
                 inputs.emacs-overlay.overlay
                 inputs.herdr.overlays.default
+                (_: _: { inherit (pkgs-master) gnustep-base mission-center; })
               ];
             }
             # chaotic.nixosModules.default

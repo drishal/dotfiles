@@ -289,7 +289,7 @@
     poppler
     ps_mem
     psmisc
-    python3
+    pkgs-master.python3 # same interpreter, fixed docs build (nixpkgs#607229)
     python3Packages.pip
     playerctl
     qpdf
@@ -300,7 +300,17 @@
     (pkgs.callPackage ../../pkgs/remmina-dynres { })
     ripgrep
     rofi
-    rquickshare
+    # bluer 0.17.3 fails on newer rustc; drop once rquickshare ships a fixed bluer.
+    (rquickshare.overrideAttrs (old: {
+      postPatch = (old.postPatch or "") + ''
+        patch -p2 -d $cargoDepsCopy/*/bluer-0.17.3 < ${
+          pkgs.fetchpatch {
+            url = "https://github.com/bluez/bluer/commit/dc03776df95813cf9409320a41c7e8775690ccce.patch";
+            hash = "sha256-0szO/GFcyBtWrm4VVMjlRI2JbjKWgGv4NfxfxzSDMvk=";
+          }
+        }
+      '';
+    }))
     rofi-emoji
     # sony-headphones-client
     # scx

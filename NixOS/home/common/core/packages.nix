@@ -8,7 +8,12 @@
   home.packages = with pkgs; [
     bat
     cachix
-    devenv
+    # Its Nix 2.35 fork needs libgit2 1.x; tracked in workarounds.toml.
+    (devenv.override {
+      nixVersions = nixVersions // {
+        nixComponents_git = nixVersions.nixComponents_git.overrideScope (_: _: { inherit libgit2; });
+      };
+    })
     cowsay
     emacs-lsp-booster
     fd

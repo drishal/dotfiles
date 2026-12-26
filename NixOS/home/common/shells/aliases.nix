@@ -8,7 +8,6 @@
     sudo = "sudo "; # Allows aliases to work with sudo
 
     # --- Nix / Home Manager ---
-    nfu = "nix flake update --flake ~/dotfiles";
     nrs = "sudo nixos-rebuild switch --flake ~/dotfiles -L";
     nrb = "sudo nixos-rebuild boot --flake ~/dotfiles -L";
     nrsi = "sudo nixos-rebuild switch --flake --impure ~/dotfiles -L";
@@ -107,6 +106,11 @@
     arch = "OVERFS_MODE=1 /home/${user}/Desktop/iso/arch/runimage.superlite --run-shell";
   };
   home.packages = with pkgs; [
+    # Update inputs, then report which temporary nixpkgs fixes can go.
+    (pkgs.writeShellScriptBin "nfu" ''
+      nix flake update --flake ~/dotfiles "$@" || exit
+      ${pkgs.python3}/bin/python3 ~/dotfiles/scripts/workarounds.py || true
+    '')
     (pkgs.writeShellScriptBin "watch-sync" ''
       export WATCH_SYNC_BASE00="#${config.lib.stylix.colors.base00}"
       export WATCH_SYNC_BASE01="#${config.lib.stylix.colors.base01}"

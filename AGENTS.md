@@ -36,6 +36,7 @@ Shorthand: `scripts/flake.sh` runs `sudo nixos-rebuild switch --flake .#`
 
 ```
 flake.nix / flake.lock       ← top-level flake (inputs, outputs, overlays)
+workarounds.toml             ← register of temporary nixpkgs pins and patches (scripts/workarounds.py checks it)
 home.nix                     ← leftover HM stub, not imported (the flake builds homeConfigurations itself)
 docs/                        ← notes (zen.org: Zen about:config table)
 CLAUDE.md                    ← contains `@AGENTS.md`, so Claude reads this file
@@ -201,11 +202,31 @@ wallpapers/                  ← wallpapers (used by stylix.image)
 
 Only what the URL doesn't tell you:
 
-- **`nixpkgs`** is `nixos-unstable`. **`nixpkgs-master`** is a pinned commit for a few packages that need it.
+- **`nixpkgs`** is `nixos-unstable`. **`nixpkgs-master`** is a pinned commit for a few packages that need it; `workarounds.toml` lists which and why (see Temporary nixpkgs fixes).
 - **`chaotic`** (Chaotic-Nyx) is where `linuxPackages_cachyos-gcc` comes from.
 - **Several inputs are `flake = false` sources vendored by a module rather than consumed as flakes** — grep `flake = false` in `flake.nix` for the current set. The non-obvious pairings: `vim-hx` → `helix.nix`, `llama-cpp` → `llama-cpp.nix` (a fork, swapped often), `tmux-agent-status` → `tmux.nix`, `gruvbox-material` → nvim, `tt-schemes` → `shared/stylix.nix` (base24 palette), `ani-cli` → `hosts/common/packages.nix` (src swap).
 - **`private-stuff`** must exist locally or every build fails — see Critical gotchas.
 - **`nix-gaming` follows `nixpkgs`** — same stale-glibc failure as hyprland: its Wine links glibc 2.42 while system Mesa's ICDs need 2.44, so every Vulkan driver fails to load under system Wine. Don't drop the follows.
+
+### Temporary nixpkgs fixes
+
+`workarounds.toml` is the register of every package pinned to `nixpkgs-master` or patched locally because `nixos-unstable` is broken. `scripts/workarounds.py` checks it against GitHub and `flake.lock`, and reports entries that disagree with the Nix files. `nfu` runs it after each update.
+
+**When asked about a nix build error, a pin or a flake update, run `scripts/workarounds.py` first** and act on what it reports:
+
+- `REMOVE` — the locked nixpkgs has the fix. Do the entry's `undo` step, delete the entry, then build.
+- `UPDATE` — `nixos-unstable` has it but `flake.lock` does not; it needs `nfu` first.
+- `REVIEW` — a patched package changed upstream. Build it unpatched: if it works, remove the patch; if not, set `seen` to the new commit.
+- `BROKEN` / `FIX` — the pin lacks a fix, or the register and the Nix files disagree. Correct it now.
+- `WAIT` — keep it. A fix on master is not enough to unpin: the locked `nixos-unstable` must have it.
+
+Adding one (always in the same change as its `workarounds.toml` entry):
+
+1. Read `nix log <drv>`, then check nixpkgs issues and the package's commits on master.
+2. Fixed on master: take it from `pkgs-master`, moving the pin if needed. The pin must be a commit on master that contains every listed fix, because PR branch commits lack the others.
+3. Not on master yet: patch it with `override`/`overrideAttrs`, using the open PR's or upstream project's fix if there is one. Track the nixpkgs `pr` when one exists.
+4. Never put `python3` in the overlay: it swaps the whole Python package set. Use `pkgs-master.python3` in the package list.
+5. Build the full system with `nix build --no-link --keep-going` so every failure shows up in one run.
 
 ### Patched nixpkgs
 
