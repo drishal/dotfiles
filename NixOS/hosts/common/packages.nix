@@ -289,7 +289,7 @@
     poppler
     ps_mem
     psmisc
-    pkgs-master.python3 # same interpreter, fixed docs build (nixpkgs#607229)
+    python3
     python3Packages.pip
     playerctl
     qpdf

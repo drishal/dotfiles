@@ -281,7 +281,6 @@
               nixpkgs.overlays = [
                 inputs.emacs-overlay.overlay
                 inputs.herdr.overlays.default
-                (_: _: { inherit (pkgs-master) gnustep-base mission-center; })
               ];
             }
             # chaotic.nixosModules.default
