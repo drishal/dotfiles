@@ -1,8 +1,8 @@
 # Temporary nixpkgs fixes. Check with scripts/workarounds.py; rules are in AGENTS.md.
 #
 # pin:   taken from the nixpkgs-master input. `fix` is the nixpkgs commit that fixed it.
-# patch: fixed locally, nixpkgs master has no fix. `file` must contain `marker` while it exists.
-#        Give the nixpkgs `pr` that fixes it, or else a `path` to watch for commits newer than `seen`.
+# patch: fixed locally. `file` must contain `marker` while it exists. Give the nixpkgs `fix` commit
+#        or `pr` that fixes it, or else a `path` to watch for commits newer than `seen`.
 
 [rquickshare]
 kind = "patch"
@@ -20,7 +20,7 @@ kind = "patch"
 added = 2026-12-26
 why = "its Nix 2.35 fork gets libgit2 2.0 from nixComponents_git and needs 1.x"
 ref = "https://github.com/NixOS/nixpkgs/issues/606560"
-pr = 606791
+fix = "8ce2e123397cb5ca9d260b61f2f181cfab2c07ac"
 file = "NixOS/home/common/core/packages.nix"
 marker = "devenv.override"
 undo = "replace the override block with plain devenv in NixOS/home/common/core/packages.nix"
