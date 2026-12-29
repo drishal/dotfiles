@@ -14,6 +14,8 @@
         nixComponents_git = nixVersions.nixComponents_git.overrideScope (_: _: { inherit libgit2; });
       };
     })
+    # CLI only: profiles, models, keys and plugins live hand-managed in ~/.dsh.
+    inputs.deepseek-harness.packages.${pkgs.stdenv.hostPlatform.system}.dsh
     cowsay
     emacs-lsp-booster
     fd
